@@ -70,7 +70,7 @@ try {
         status: type, internalStatus: type, rider: type === 'failed' ? null : {
           name: 'Test Rider', phone: '+12025550100', vehicleNumber: 'TEST-RIDER',
         },
-        trackingUrl: 'https://rydo-k9sq.onrender.com/api/delivery/track/test',
+        trackingUrl: 'https://pickus-production.up.railway.app/api/delivery/track/test',
         reason: type === 'failed' ? 'no_rider_found' : null,
         photoId: ['picked_up', 'delivered'].includes(type) ? randomUUID() : null },
     };

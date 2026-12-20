@@ -45,7 +45,7 @@ class CaptainApi {
   static const _sessionKey = 'rider_session_token';
   static const baseUrl = String.fromEnvironment(
     'CAPTAIN_API_URL',
-    defaultValue: 'https://rydo-k9sq.onrender.com',
+    defaultValue: 'https://pickus-production.up.railway.app',
   );
 
   String? token;

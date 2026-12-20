@@ -11,7 +11,7 @@ try {
     const checks = {
       apiKey: configured(`${prefix}_API_KEY`, 32),
       pricing: !!row?.enabled && !!row.taxIncluded,
-      publicUrl: configured('DELIVERY_PUBLIC_URL') || configured('RENDER_EXTERNAL_URL'),
+      publicUrl: configured('DELIVERY_PUBLIC_URL'),
       photoLinks: configured('DELIVERY_LINK_SECRET', 32),
       webhookUrl: configured(`${prefix}_WEBHOOK_URL`),
       webhookSecret: configured(`${prefix}_WEBHOOK_SECRET`, 32),

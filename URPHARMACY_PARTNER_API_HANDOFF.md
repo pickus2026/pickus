@@ -1,6 +1,6 @@
 # Pickus delivery API for UrPharmacy
 
-Base URL: `https://rydo-k9sq.onrender.com/api/partners/urpharmacy/v1`
+Base URL: `https://pickus-production.up.railway.app/api/partners/urpharmacy/v1`
 
 All requests use HTTPS and JSON. Send `X-API-Key: <test-key>` for test bookings or `X-API-Key: <live-key>` for live bookings. Keys select the environment; do not send an environment field. We will deliver keys separately through a secure channel. Test bookings are simulations and are not real pharmacy deliveries.
 

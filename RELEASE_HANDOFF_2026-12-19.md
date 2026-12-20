@@ -12,7 +12,7 @@ The artifact details below describe the earlier 1.0.9 build retained for history
 - Package: `app.pickus.pickus`
 - Version: `1.0.9`, code `10`
 - Minimum Android API: 24; target API: 36
-- API endpoint: `https://rydo-k9sq.onrender.com`
+- API endpoint: `https://pickus-production.up.railway.app`
 - SHA-256: `916750589c8e25f0c533c81e9d789841336f30f66b7ff8bb2e39ad9eafc346c9`
 
 This APK was signed with a new local production key. A phone with the old debug-signed APK cannot install it as an in-place update. Android will require removing the old application first; that removes its local session/settings. Back up anything local before doing so. Subsequent releases must use this same production key.

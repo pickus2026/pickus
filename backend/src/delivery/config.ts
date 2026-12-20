@@ -11,7 +11,7 @@ export function secret(name: string) {
   return value;
 }
 export function publicBase() {
-  const value = process.env.DELIVERY_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
+  const value = process.env.DELIVERY_PUBLIC_URL || '';
   const url = new URL(value || 'https://not-configured.invalid');
   if (!value || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
     throw new HttpError(503, 'Configure DELIVERY_PUBLIC_URL as the public HTTPS backend URL');

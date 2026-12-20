@@ -19,7 +19,7 @@ and complete a real-device registration, KYC, order, and admin approval smoke te
 
 Current architecture: one Node/Express backend in backend with PostgreSQL, used
 by both Flutter Captain and the administration UI. The retired standalone Captain backend code has been removed. Follow backend/README.md for deployment and both additive
-20261212 migrations, including delivery tables. Both clients default to https://rydo-k9sq.onrender.com.
+20261212 migrations, including delivery tables. Both clients default to https://pickus-production.up.railway.app.
 
 Implemented: Firebase phone token verification, profile and credential storage,
 private KYC upload/admin review, vehicle/settings persistence, direct shared

@@ -8,7 +8,7 @@ export class ApiError extends Error {
 }
 export const API_BASE =
   typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL?.trim() || "https://rydo-k9sq.onrender.com").replace(/\/+$/, "")
+    ? (process.env.NEXT_PUBLIC_API_URL?.trim() || "https://pickus-production.up.railway.app").replace(/\/+$/, "")
     : "";
 export async function downloadCaptainDocument(captainId: string, documentId: string) {
   const response = await fetch(`${API_BASE}/api/admin/captains/${encodeURIComponent(captainId)}/documents/${encodeURIComponent(documentId)}`, { credentials: "include", signal: AbortSignal.timeout(30000) });

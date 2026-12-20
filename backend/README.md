@@ -5,7 +5,7 @@
 Run only this service. It serves the Captain app at /api/v1, the administration
 API at /api, and public splash configuration at /api/public, using one PostgreSQL
 database. The retired standalone server code has been removed; this is the only backend.
-Both clients default to https://rydo-k9sq.onrender.com.
+Both clients default to https://pickus-production.up.railway.app.
 
 For local demo dispatch, set CAPTAIN_DELIVERY_ENVIRONMENT=test in the backend
 and API_PROXY_TARGET=http://localhost:4100 in the admin frontend's .env.local.

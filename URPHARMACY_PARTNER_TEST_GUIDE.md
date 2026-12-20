@@ -15,7 +15,7 @@ This guide explains the order of implementation and the checks both teams should
 
 ## 1. Configure the test environment
 
-Base URL: `https://rydo-k9sq.onrender.com/api/partners/urpharmacy/v1`
+Base URL: `https://pickus-production.up.railway.app/api/partners/urpharmacy/v1`
 
 Send `Content-Type: application/json` and `X-API-Key: <TEST_API_KEY>` on every API request. Use HTTPS. The API key determines whether the call is test or live; there is no environment field to send. Keep the API key on your server, never in the mobile app or browser.
 

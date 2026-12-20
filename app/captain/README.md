@@ -1,7 +1,7 @@
 # Pickus Captain
 
 Flutter app using one API for registration, deliveries and admin-managed content.
-Default backend: https://rydo-k9sq.onrender.com. Run only the service in backend;
+Default backend: https://pickus-production.up.railway.app. Run only the service in backend;
 the former standalone server code has been removed.
 
 ## Connect a physical phone to Render
@@ -18,7 +18,7 @@ with that name, or `mapsApiKey` in `key.properties`. It no longer reads the back
 
 Build the installed app against the hosted backend:
 
-    flutter build apk --release --dart-define=CAPTAIN_API_URL=https://rydo-k9sq.onrender.com
+    flutter build apk --release --dart-define=CAPTAIN_API_URL=https://pickus-production.up.railway.app
 
 Install `build/app/outputs/flutter-apk/app-release.apk` on the phone. An older
 APK built with a localhost or LAN override must be replaced. Sign in, obtain

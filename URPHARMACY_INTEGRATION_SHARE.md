@@ -25,7 +25,7 @@ Pickus calls UrPharmacy's webhook URL. UrPharmacy calls Pickus's API URL. No add
 Base URL:
 
 ```text
-https://rydo-k9sq.onrender.com/api/partners/urpharmacy/v1
+https://pickus-production.up.railway.app/api/partners/urpharmacy/v1
 ```
 
 Send these headers on API requests:
