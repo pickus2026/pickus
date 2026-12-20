@@ -53,7 +53,32 @@ class PushNotifications {
         );
       }
     } catch (_) {}
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_requestPermissionAndSync());
+    });
+  }
+
+  Future<void> _requestPermissionAndSync() async {
+    try {
+      await FirebaseMessaging.instance.requestPermission();
+    } catch (_) {
+      // The user can retry from Settings if the platform prompt is unavailable.
+    }
     await sync();
+  }
+
+  Future<String?> deviceTokenForTesting() async {
+    if (!_supported || Firebase.apps.isEmpty) return null;
+    final permission = await FirebaseMessaging.instance.requestPermission();
+    if (permission.authorizationStatus != AuthorizationStatus.authorized &&
+        permission.authorizationStatus != AuthorizationStatus.provisional) {
+      return null;
+    }
+    // The backend currently stores FCM registration tokens for Admin SDK send().
+    // ignore: deprecated_member_use
+    final token = await FirebaseMessaging.instance.getToken();
+    unawaited(sync());
+    return token;
   }
 
   Future<void> sync() async {

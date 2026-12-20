@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/captain_api.dart';
 import '../../core/captain_locale.dart';
+import '../../core/push_notifications.dart';
 import '../../core/widgets/account_header.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -41,12 +43,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!api.enabled || api.token == null) return;
     try {
       await api.updateSettings({'notifications': value});
+      if (value) await PushNotifications.instance.deviceTokenForTesting();
     } catch (e) {
       if (mounted) {
         setState(() {
           notifications = !value;
           error = e.toString();
         });
+      }
+    }
+  }
+
+  Future<void> _copyDeviceToken() async {
+    try {
+      final token = await PushNotifications.instance.deviceTokenForTesting();
+      if (!mounted) return;
+      if (token == null || token.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Allow notifications in phone settings, then try again.',
+            ),
+          ),
+        );
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: token));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'FCM token copied. Share it only with your test administrator.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not get the FCM token. Check your connection and try again.',
+            ),
+          ),
+        );
       }
     }
   }
@@ -227,6 +267,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       activeThumbColor: Colors.white,
                       onChanged: busy ? null : _setNotifications,
                     ),
+                  ),
+                  _tile(
+                    'Copy FCM token',
+                    Icons.copy_rounded,
+                    subtitle: 'For a test notification to this phone',
+                    onTap: _copyDeviceToken,
                   ),
                   _tile(
                     'Navigation',
