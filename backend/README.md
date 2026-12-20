@@ -78,7 +78,7 @@ also needs Firebase web initialization and an authorized Firebase web domain.
 
 ## Local setup
 
-Requires Node 22.12+, PostgreSQL. The root `docker-compose.yml` supplies development PostgreSQL; set `POSTGRES_PASSWORD` before running `docker compose up -d`. Docker was not available in the implementation environment, so the container recipes are unverified.
+Requires Node 22.12+. PostgreSQL is needed only for the PostgreSQL datastore or source migrations; the DynamoDB runtime uses AWS DynamoDB and S3.
 
 1. Copy `.env.example` to `.env`, configure `DATABASE_URL`, a cryptographically random `JWT_SECRET`, and `ADMIN_ORIGIN`.
 2. Run `npm ci`, `npm run db:generate`, `npm run db:migrate`, then `npm run build`.
@@ -134,7 +134,7 @@ For the native Node.js web service on Render, use these settings:
 
 Set `DATABASE_URL` in the Render service environment so Prisma can load its configuration during the build. The build command installs dependencies from `package-lock.json`, generates the Prisma client, and compiles `dist/index.js` before the service starts.
 
-The Dockerfile builds a non-root API image. Run migrations as a separate deployment job before starting API/worker replicas. Run bootstrap as a controlled one-time job. Build and host the frontend separately behind HTTPS using a same-site API domain, configure exact CORS origin, and inject runtime secrets through your platform. Do not expose PostgreSQL publicly.
+For Railway, set the root directory to `/backend`, use the Railpack builder, set the build command to `npm run build:railway`, and use `npm start` for the API. The build script supplies a dummy PostgreSQL URL only while generating Prisma code; it does not connect to PostgreSQL. Set `DATASTORE=dynamodb` and the AWS variables at runtime. Run bootstrap as a controlled one-time job. Build and host the frontend separately behind HTTPS using a same-site API domain, configure exact CORS origin, and inject runtime secrets through your platform.
 
 Back up PostgreSQL using `pg_dump` and test restoration into an isolated database using `pg_restore` before release. Enable managed database encryption, retention policies, alerting and restricted database roles. Audit triggers reject UPDATE/DELETE, but database owners can bypass triggers; application roles must not own audit tables in production.
 

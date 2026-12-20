@@ -7,6 +7,7 @@
     "postinstall": "node scripts/postinstall.cjs",
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
+    "build:railway": "node scripts/build-railway.mjs",
     "build:render": "npm ci --include=dev && npm run db:generate && npm run build",
     "start": "node dist/index.js",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
