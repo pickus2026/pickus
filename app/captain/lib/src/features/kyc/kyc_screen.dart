@@ -21,7 +21,9 @@ class KycScreen extends StatefulWidget {
 
 class _KycScreenState extends State<KycScreen> {
   final Map<int, XFile> _files = {};
+  final Map<int, XFile> _backFiles = {};
   final Map<int, String> _uploadedIds = {};
+  final Map<int, String> _backUploadedIds = {};
   bool _saving = false;
   String? _error;
   Future<void> _submit() async {
@@ -31,8 +33,11 @@ class _KycScreenState extends State<KycScreen> {
       Navigator.of(context).pushNamed('/vehicle');
       return;
     }
-    if (_files.length != 4) {
-      setState(() => _error = 'Select all four documents first.');
+    if (_files.length != 4 || _backFiles.length != 3) {
+      setState(
+        () =>
+            _error = 'Select the front and back of each document and a selfie.',
+      );
       return;
     }
     setState(() {
@@ -41,7 +46,9 @@ class _KycScreenState extends State<KycScreen> {
     });
     try {
       const kinds = ['identity', 'licence', 'vehicle_rc', 'selfie'];
+      const backKinds = ['identity_back', 'licence_back', 'vehicle_rc_back'];
       final ids = <String>[];
+      final backIds = <String>[];
       for (var i = 0; i < kinds.length; i++) {
         final file = _files[i]!;
         final id =
@@ -53,12 +60,27 @@ class _KycScreenState extends State<KycScreen> {
             );
         _uploadedIds[i] = id;
         ids.add(id);
+        if (i < backKinds.length) {
+          final backFile = _backFiles[i]!;
+          final backId =
+              _backUploadedIds[i] ??
+              await api.uploadKycDocument(
+                backKinds[i],
+                await backFile.readAsBytes(),
+                backFile.name,
+              );
+          _backUploadedIds[i] = backId;
+          backIds.add(backId);
+        }
       }
       await api.request('PUT', '/captain/kyc', {
         'identityId': ids[0],
         'licenceId': ids[1],
         'vehicleRcId': ids[2],
         'selfieId': ids[3],
+        'identityBackId': backIds[0],
+        'licenceBackId': backIds[1],
+        'vehicleRcBackId': backIds[2],
       });
       if (mounted) Navigator.of(context).pushNamed('/vehicle');
     } catch (error) {
@@ -87,26 +109,70 @@ class _KycScreenState extends State<KycScreen> {
     Icons.photo_camera,
   ];
   Future<void> _open(int index) async {
-    final file = await Navigator.of(context).push<XFile>(
-      welcomeRoute<XFile>(
-        builder: (_) => _DocumentPage(
-          title: titles[index],
-          index: index,
-          initial: _files[index],
+    Future<void> pickSide(bool back) async {
+      final file = await Navigator.of(context).push<XFile>(
+        welcomeRoute<XFile>(
+          builder: (_) => _DocumentPage(
+            title: index == 3
+                ? titles[index]
+                : '${titles[index]} — ${back ? 'Back' : 'Front'}',
+            index: index,
+            initial: back ? _backFiles[index] : _files[index],
+          ),
         ),
-      ),
-    );
-    if (mounted && file != null) {
-      setState(() {
-        _files[index] = file;
-        _uploadedIds.remove(index);
-      });
+      );
+      if (mounted && file != null) {
+        setState(() {
+          if (back) {
+            _backFiles[index] = file;
+            _backUploadedIds.remove(index);
+          } else {
+            _files[index] = file;
+            _uploadedIds.remove(index);
+          }
+        });
+      }
+    }
+
+    if (index == 3) return pickSide(false);
+    if (!_files.containsKey(index)) {
+      await pickSide(false);
+      if (mounted &&
+          _files.containsKey(index) &&
+          !_backFiles.containsKey(index))
+        await pickSide(true);
+    } else if (!_backFiles.containsKey(index)) {
+      await pickSide(true);
+    } else {
+      final back = await showModalBottomSheet<bool>(
+        context: context,
+        builder: (sheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('Replace front image'),
+                onTap: () => Navigator.pop(sheet, false),
+              ),
+              ListTile(
+                title: const Text('Replace back image'),
+                onTap: () => Navigator.pop(sheet, true),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (back != null && mounted) await pickSide(back);
     }
   }
 
   @override
   Widget build(BuildContext context) => VerificationLayout(
     files: _files.map((key, value) => MapEntry(key, value.name)),
+    imageFiles: _files,
+    backImageFiles: _backFiles,
+    backFiles: _backFiles.map((key, value) => MapEntry(key, value.name)),
+    requiresBack: true,
     titles: titles,
     details: details,
     icons: icons,
@@ -392,10 +458,38 @@ class _DocumentPageState extends State<_DocumentPage> {
                                   ),
                                   child: Row(
                                     children: [
-                                      const Icon(
-                                        Icons.insert_drive_file_outlined,
-                                        color: _blue,
-                                        size: 32,
+                                      SizedBox(
+                                        width: 42,
+                                        height: 42,
+                                        child:
+                                            _file!.name.toLowerCase().endsWith(
+                                              '.pdf',
+                                            )
+                                            ? const Icon(
+                                                Icons.picture_as_pdf_outlined,
+                                                color: _blue,
+                                                size: 32,
+                                              )
+                                            : ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                child: FutureBuilder(
+                                                  future: _file!.readAsBytes(),
+                                                  builder:
+                                                      (
+                                                        context,
+                                                        snapshot,
+                                                      ) => snapshot.hasData
+                                                      ? Image.memory(
+                                                          snapshot.data!,
+                                                          fit: BoxFit.cover,
+                                                        )
+                                                      : const Icon(
+                                                          Icons.image_outlined,
+                                                          color: _blue,
+                                                        ),
+                                                ),
+                                              ),
                                       ),
                                       const SizedBox(width: 12),
                                       Expanded(

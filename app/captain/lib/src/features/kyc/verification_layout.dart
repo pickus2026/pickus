@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:file_selector/file_selector.dart';
 import '../../core/captain_locale.dart';
 
 class VerificationLayout extends StatelessWidget {
   const VerificationLayout({
     super.key,
     required this.files,
+    this.imageFiles = const {},
+    this.backImageFiles = const {},
+    this.backFiles = const {},
+    this.requiresBack = false,
     required this.titles,
     required this.details,
     required this.icons,
@@ -15,6 +20,10 @@ class VerificationLayout extends StatelessWidget {
   });
 
   final Map<int, String> files;
+  final Map<int, XFile> imageFiles;
+  final Map<int, XFile> backImageFiles;
+  final Map<int, String> backFiles;
+  final bool requiresBack;
   final List<String> titles, details;
   final List<IconData> icons;
   final bool saving;
@@ -34,7 +43,13 @@ class VerificationLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final progress = files.length / titles.length;
+    final completed = files.keys
+        .where(
+          (index) =>
+              !requiresBack || index == 3 || backFiles.containsKey(index),
+        )
+        .length;
+    final progress = completed / titles.length;
     return Scaffold(
       backgroundColor: const Color(0xFFF7FAFF),
       body: SafeArea(
@@ -177,7 +192,7 @@ class VerificationLayout extends StatelessWidget {
                                           ),
                                           const SizedBox(height: 3),
                                           Text(
-                                            '${files.length} of 4 documents selected',
+                                            '$completed of 4 documents selected',
                                             style: const TextStyle(
                                               fontSize: 12,
                                               color: Color(0xFF586174),
@@ -245,23 +260,30 @@ class VerificationLayout extends StatelessWidget {
                         ),
                       ),
                       onPressed: saving ? null : onSubmit,
-                      child: Row(
+                      child: Stack(
+                        alignment: Alignment.center,
                         children: [
-                          const Spacer(),
-                          const Icon(Icons.verified_user_outlined, size: 25),
-                          const SizedBox(width: 9),
-                          Flexible(
-                            flex: 8,
-                            child: CaptainText(
-                              saving ? 'Uploading…' : 'Verify & Continue',
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w600,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.verified_user_outlined,
+                                size: 25,
                               ),
-                            ),
+                              const SizedBox(width: 9),
+                              CaptainText(
+                                saving ? 'Uploading…' : 'Verify & Continue',
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
-                          const Spacer(),
-                          const Icon(Icons.arrow_forward, size: 23),
+                          const Positioned(
+                            right: 0,
+                            child: Icon(Icons.arrow_forward, size: 23),
+                          ),
                         ],
                       ),
                     ),
@@ -276,7 +298,9 @@ class VerificationLayout extends StatelessWidget {
   }
 
   Widget documentCard(int index) {
-    final selected = files.containsKey(index);
+    final selected =
+        files.containsKey(index) &&
+        (!requiresBack || index == 3 || backFiles.containsKey(index));
     return Padding(
       padding: const EdgeInsets.only(bottom: 13),
       child: Container(
@@ -297,12 +321,63 @@ class VerificationLayout extends StatelessWidget {
                       color: const Color(0xFFE0F6F6),
                       borderRadius: BorderRadius.circular(11),
                     ),
-                    child: Icon(
-                      icons[index],
-                      size: 30,
-                      color: const Color(0xFF009AA9),
-                    ),
+                    child:
+                        imageFiles[index] == null ||
+                            imageFiles[index]!.name.toLowerCase().endsWith(
+                              '.pdf',
+                            )
+                        ? Icon(
+                            icons[index],
+                            size: 30,
+                            color: const Color(0xFF009AA9),
+                          )
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(11),
+                            child: FutureBuilder(
+                              future: imageFiles[index]!.readAsBytes(),
+                              builder: (context, snapshot) => snapshot.hasData
+                                  ? Image.memory(
+                                      snapshot.data!,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : Icon(
+                                      icons[index],
+                                      size: 30,
+                                      color: const Color(0xFF009AA9),
+                                    ),
+                            ),
+                          ),
                   ),
+                  if (backImageFiles[index] != null) ...[
+                    const SizedBox(width: 4),
+                    SizedBox(
+                      width: 40,
+                      height: 44,
+                      child:
+                          backImageFiles[index]!.name.toLowerCase().endsWith(
+                            '.pdf',
+                          )
+                          ? const Icon(
+                              Icons.picture_as_pdf_outlined,
+                              color: accent,
+                            )
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: FutureBuilder(
+                                future: backImageFiles[index]!.readAsBytes(),
+                                builder: (context, snapshot) => snapshot.hasData
+                                    ? Image.memory(
+                                        snapshot.data!,
+                                        fit: BoxFit.cover,
+                                      )
+                                    : const Icon(
+                                        Icons.image_outlined,
+                                        color: accent,
+                                      ),
+                              ),
+                            ),
+                    ),
+                  ],
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -318,7 +393,15 @@ class VerificationLayout extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         CaptainText(
-                          files[index] ?? details[index],
+                          files[index] == null
+                              ? details[index]
+                              : requiresBack &&
+                                    index != 3 &&
+                                    !backFiles.containsKey(index)
+                              ? 'Front selected • upload back image'
+                              : requiresBack && index != 3
+                              ? 'Front and back selected'
+                              : files[index]!,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -334,7 +417,7 @@ class VerificationLayout extends StatelessWidget {
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    backgroundColor: accent,
+                      backgroundColor: accent,
                       foregroundColor: Colors.white,
                       minimumSize: const Size(0, 34),
                       padding: const EdgeInsets.symmetric(horizontal: 10),

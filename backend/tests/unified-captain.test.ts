@@ -283,7 +283,7 @@ test("one backend shares KYC, orders, support and earnings between captain and a
       .jpeg()
       .toBuffer();
     const ids: string[] = [];
-    for (const kind of ["identity", "licence", "vehicle_rc", "selfie"]) {
+    for (const kind of ["identity", "identity_back", "licence", "licence_back", "vehicle_rc", "vehicle_rc_back", "selfie"]) {
       const form = new FormData();
       form.set("kind", kind);
       form.set("file", new Blob([photo], { type: "image/jpeg" }), "proof.jpg");
@@ -321,9 +321,12 @@ test("one backend shares KYC, orders, support and earnings between captain and a
       (
         await call("/v1/captain/kyc", "PUT", {
           identityId: ids[0],
-          licenceId: ids[1],
-          vehicleRcId: ids[2],
-          selfieId: ids[3],
+          identityBackId: ids[1],
+          licenceId: ids[2],
+          licenceBackId: ids[3],
+          vehicleRcId: ids[4],
+          vehicleRcBackId: ids[5],
+          selfieId: ids[6],
         })
       ).status,
       200,

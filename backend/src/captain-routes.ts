@@ -294,7 +294,7 @@ export function captainRoutes(
   });
   r.post("/captain/documents", upload.single("file"), async (req, res) => {
     const kind = z
-      .enum(["identity", "licence", "vehicle_rc", "selfie"])
+      .enum(["identity", "identity_back", "licence", "licence_back", "vehicle_rc", "vehicle_rc_back", "selfie"])
       .parse(req.body.kind);
     if (!req.file?.buffer.length)
       throw new HttpError(400, "Choose a document under 5 MB");
@@ -333,16 +333,22 @@ export function captainRoutes(
     const body = z
       .object({
         identityId: z.uuid(),
+        identityBackId: z.uuid(),
         licenceId: z.uuid(),
+        licenceBackId: z.uuid(),
         vehicleRcId: z.uuid(),
+        vehicleRcBackId: z.uuid(),
         selfieId: z.uuid(),
       })
       .strict()
       .parse(req.body);
     const references = {
       identityId: "identity",
+      identityBackId: "identity_back",
       licenceId: "licence",
+      licenceBackId: "licence_back",
       vehicleRcId: "vehicle_rc",
+      vehicleRcBackId: "vehicle_rc_back",
       selfieId: "selfie",
     };
     for (const [field, kind] of Object.entries(references)) {
@@ -798,12 +804,20 @@ export function captainAdminRoutes(
             409,
             "Vehicle details are required before approving",
           );
-        for (const [field, kind] of Object.entries({
+        const requiredDocuments = {
           identityId: "identity",
           licenceId: "licence",
           vehicleRcId: "vehicle_rc",
           selfieId: "selfie",
-        })) {
+          ...(kyc.identityBackId || kyc.licenceBackId || kyc.vehicleRcBackId
+            ? {
+                identityBackId: "identity_back",
+                licenceBackId: "licence_back",
+                vehicleRcBackId: "vehicle_rc_back",
+              }
+            : {}),
+        };
+        for (const [field, kind] of Object.entries(requiredDocuments)) {
           if (
             typeof kyc[field] !== "string" ||
             !(await tx.captainDocument.findFirst({
@@ -812,7 +826,7 @@ export function captainAdminRoutes(
           )
             throw new HttpError(
               409,
-              "Review all four uploaded documents before approving",
+              "Review both sides of all documents and the selfie before approving",
             );
         }
       }

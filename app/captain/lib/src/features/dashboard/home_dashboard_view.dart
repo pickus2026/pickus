@@ -91,32 +91,43 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFEAF7FD),
+    backgroundColor: widget.online
+        ? const Color(0xFFEAF7FD)
+        : const Color(0xFFFDECEF),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const Image(
-              image: AssetImage(
+            Image(
+              color: widget.online ? null : const Color(0xFFE96678),
+              colorBlendMode: widget.online ? null : BlendMode.hue,
+              image: const AssetImage(
                 'assets/images/greetings/sky_blue_delivery_roadscape.png',
               ),
               fit: BoxFit.cover,
               alignment: Alignment.topCenter,
               excludeFromSemantics: true,
             ),
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x00F8FCFE),
-                    Color(0xFFF8FCFE),
-                    Color(0xFFF8FCFE),
-                    Color(0xDDF0FAFE),
-                  ],
+                  colors: widget.online
+                      ? const [
+                          Color(0x00F8FCFE),
+                          Color(0xFFF8FCFE),
+                          Color(0xFFF8FCFE),
+                          Color(0xDDF0FAFE),
+                        ]
+                      : const [
+                          Color(0x00FFF5F6),
+                          Color(0xFFFFF5F6),
+                          Color(0xFFFFF5F6),
+                          Color(0xDDFCE8EC),
+                        ],
                   stops: [0, .35, .69, 1],
                 ),
               ),
@@ -226,8 +237,8 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                           '${widget.profile?['name'] ?? (widget.demo ? 'Suryaprakash S.' : 'Rider')}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: _accentInk,
+                          style: TextStyle(
+                            color: widget.online ? _accentInk : _offlineRed,
                             fontSize: 24,
                             fontWeight: FontWeight.w800,
                             height: 1.08,
@@ -815,7 +826,7 @@ class _RiderStatusBadge extends StatelessWidget {
                   const SizedBox(width: 6),
                   Flexible(
                     child: CaptainText(
-                      online ? 'Active' : 'Inactive',
+                      online ? 'Online' : 'Offline',
                       style: TextStyle(
                         color: color,
                         fontSize: 12,

@@ -22,7 +22,7 @@ void main() {
     await tester.drag(updating, const Offset(300, 0));
     await tester.pump();
     expect(changes, 0);
-    expect(find.text('Inactive'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('approval status explains pending and rejected registrations', (tester) async {

@@ -1,148 +1,285 @@
-# Pickus delivery API for UrPharmacy
+# Pickus Delivery Integration for UrPharmacy
 
-Base URL: `https://pickus-production.up.railway.app/api/partners/urpharmacy/v1`
+Partner implementation handoff • Version 1.1 • 20 December 2026
 
-All requests use HTTPS and JSON. Send `X-API-Key: <test-key>` for test bookings or `X-API-Key: <live-key>` for live bookings. Keys select the environment; do not send an environment field. We will deliver keys separately through a secure channel. Test bookings are simulations and are not real pharmacy deliveries.
+**Integration status (20 December 2026):** The public Railway partner route responded HTTP 401 to a request without an API key, confirming that the route is reachable and protected. This does not verify a valid key, booking, or outbound webhook on the hosted service. The local readiness check found test pricing enabled, but no local partner API key, delivery public URL, photo signing secret, or webhook URL/secret; live pricing and access are also not ready locally. Local webhook signing, HTTP 200 acknowledgment, and retry after HTTP 500 passed a synthetic receiver check. Pickus must confirm the hosted configuration and worker before UrPharmacy makes test bookings.
 
-## 1. Get a fare
+This document explains the delivery APIs Pickus provides and the webhook receiver UrPharmacy must implement. UrPharmacy requests a delivery when a prepaid medicine parcel is ready; Pickus handles rider dispatch and sends delivery updates back to UrPharmacy.
 
-`POST /quote`
+**Next action for UrPharmacy:** provide a public HTTPS test webhook URL and a technical contact. Pickus will configure that URL and supply a test API key and webhook signing secret separately. Live access follows joint testing and sign-off. The endpoint below is the configured integration address; hosted availability and credentials must be confirmed by Pickus before testing starts.
+
+## 1 What each team provides
+
+| Pickus provides to UrPharmacy | UrPharmacy provides to Pickus |
+| --- | --- |
+| API base URL and endpoint specification | Public HTTPS test webhook URL |
+| Test API key through a secure channel | Separate HTTPS live webhook URL before launch |
+| Test webhook signing secret through a secure channel | Technical contact for integration and failed events |
+| Quote, booking, status and cancellation APIs | Server-side implementation of API calls |
+| Signed rider and delivery status webhooks | Webhook signature verification, persistence and HTTP 200 acknowledgment |
+| Booking ID, status tracking link and available proof photo links | Storage of Pickus booking ID against its pharmacy order ID |
+| Separate live credentials after acceptance | Test acceptance and production readiness confirmation |
+
+Pickus calls UrPharmacy's webhook URL. UrPharmacy calls Pickus's API URL. No additional order-creation API from UrPharmacy is required for this integration direction.
+
+## 2 Connection details
+
+Base URL:
+
+```text
+https://pickus-production.up.railway.app/api/partners/urpharmacy/v1
+```
+
+Send these headers on API requests:
+
+```text
+X-API-Key: <TEST_API_KEY_PROVIDED_SEPARATELY>
+Content-Type: application/json
+Accept: application/json
+```
+
+Use HTTPS and keep credentials on your backend. The API key selects the test or live environment; do not send an environment field. Test and live keys and booking IDs must remain separate. No credentials are included in this document.
+
+| Method | Relative path | Purpose |
+| --- | --- | --- |
+| POST | /quote | Get delivery fare and quote ID |
+| POST | /orders | Book delivery for a ready parcel |
+| GET | /orders/{bookingId} | Retrieve latest status and proof links |
+| GET | /orders/{bookingId}/location | Retrieve the assigned rider location |
+| POST | /orders/{bookingId}/cancel | Cancel an eligible delivery before pickup |
+
+Partner routes currently allow 120 requests per minute per source IP, with an additional API-wide limit. Respect HTTP 429 and Retry-After. These limits are not a throughput guarantee and may be revised with notice.
+
+## 3 Quote and booking flow
+
+### Request a quote
+
+POST /quote
 
 ```json
 {
-  "pickup": { "latitude": 11.341, "longitude": 77.7172, "plusCode": "7J3V8PR8+CV" },
-  "dropoff": { "latitude": 11.3501, "longitude": 77.731, "plusCode": "7J3V8P2J+2C" }
+  "pickup": {
+    "latitude": 11.341,
+    "longitude": 77.7172,
+    "plusCode": "7J3V8PR8+CV"
+  },
+  "dropoff": {
+    "latitude": 11.3501,
+    "longitude": 77.731,
+    "plusCode": "7J3V8P2J+2C"
+  }
 }
 ```
 
-Successful response: HTTP 201.
+HTTP 201 returns a response in this shape (all amounts and distances shown are illustrative):
 
 ```json
 {
-  "quoteId": "<uuid>", "environment": "test",
+  "quoteId": "<QUOTE_UUID>",
+  "environment": "test",
   "fare": { "amountPaise": 5000, "currency": "INR", "taxIncluded": true },
-  "riderEarningsPaise": 4000, "incentivePaise": 0,
-  "distanceMeters": 2100, "distanceSource": "sandbox_estimate",
-  "pickupEtaMinutes": 15, "deliveryEtaMinutes": 22,
-  "etaType": "estimate_not_guarantee", "expiresAt": "<ISO-8601 UTC>",
+  "riderEarningsPaise": 4000,
+  "incentivePaise": 0,
+  "distanceMeters": 2100,
+  "distanceSource": "sandbox_estimate",
+  "pickupEtaMinutes": 15,
+  "deliveryEtaMinutes": 22,
+  "etaType": "estimate_not_guarantee",
+  "expiresAt": "<ISO_8601_UTC>",
   "pricingVersion": 1
 }
 ```
 
-Amounts are integer paise; divide by 100 for rupees. The values above illustrate the shape and are not a live price. The test environment uses a distance estimate. Live quotes require a configured road routing service. A quote expires after 10 minutes.
+Amounts are integer paise: 5000 paise means INR 50.00. Quotes expire after 10 minutes. The test environment uses an estimate; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.
 
-## 2. Book the packed parcel
+### Create the delivery
 
-`POST /orders`
+POST /orders
 
 ```json
 {
-  "quoteId": "<quoteId from step 1>",
+  "quoteId": "<QUOTE_UUID>",
   "externalOrderId": "UR-ORDER-12345",
   "paymentMode": "PREPAID",
   "pickup": {
-    "name": "Sample Pharmacy", "phone": "+919876543210",
-    "address": "10 Main Road, Erode", "area": "Erode",
-    "latitude": 11.341, "longitude": 77.7172, "plusCode": "7J3V8PR8+CV"
+    "name": "Sample Pharmacy",
+    "phone": "+919876543210",
+    "address": "10 Main Road, Erode",
+    "area": "Erode",
+    "latitude": 11.341,
+    "longitude": 77.7172,
+    "plusCode": "7J3V8PR8+CV"
   },
   "dropoff": {
-    "name": "Customer Name", "phone": "+919876543211",
-    "address": "20 Market Street, Erode", "area": "Erode",
-    "latitude": 11.3501, "longitude": 77.731, "plusCode": "7J3V8P2J+2C"
+    "name": "Customer Name",
+    "phone": "+919876543211",
+    "address": "20 Market Street, Erode",
+    "area": "Erode",
+    "latitude": 11.3501,
+    "longitude": 77.731,
+    "plusCode": "7J3V8P2J+2C"
   }
 }
 ```
 
-The pickup and dropoff coordinates and Plus Codes must match the quote. Use one stable `externalOrderId` per UrPharmacy order. An identical retry returns the existing booking (HTTP 200); a new booking returns HTTP 201. Reusing the same ID with changed details returns HTTP 409. Only prepaid medicine parcels are supported.
+Only PREPAID parcels are supported. Pickup/dropoff coordinates and Plus Codes must match the quote. Use a stable externalOrderId for each UrPharmacy order. A new booking returns HTTP 201; an identical retry returns HTTP 200 with the existing booking. Reusing the ID with changed details returns HTTP 409. After a timeout, retry the unchanged request instead of generating a new order ID.
+
+Booking response shape:
 
 ```json
 {
-  "bookingId": "<uuid>", "externalOrderId": "UR-ORDER-12345",
-  "status": "looking_for_rider", "version": 0, "environment": "test",
-  "fare": { "amountPaise": 5000, "currency": "INR", "taxIncluded": true },
-  "rider": null, "trackingUrl": "<HTTPS tracking URL>",
-  "pickupPhotoUrl": null, "deliveryPhotoUrl": null,
-  "pickedUpAt": null, "deliveredAt": null, "failureReason": null,
-  "createdAt": "<ISO-8601 UTC>", "updatedAt": "<ISO-8601 UTC>"
+  "bookingId": "<BOOKING_UUID>",
+  "externalOrderId": "UR-ORDER-12345",
+  "status": "looking_for_rider",
+  "version": 0,
+  "environment": "test",
+  "fare": {
+    "amountPaise": 5000,
+    "currency": "INR",
+    "taxIncluded": true
+  },
+  "rider": null,
+  "trackingUrl": "<HTTPS_STATUS_PAGE>",
+  "pickupPhotoUrl": null,
+  "deliveryPhotoUrl": null,
+  "pickedUpAt": null,
+  "deliveredAt": null,
+  "failureReason": null,
+  "createdAt": "<ISO_8601_UTC>",
+  "updatedAt": "<ISO_8601_UTC>"
 }
 ```
 
-Use `bookingId` for later API calls. The rider assignment window is configured on our server; if it expires, we report `failed` with reason `no_rider_found`.
+The fare above is illustrative, not a fixed price. Save bookingId and externalOrderId together. The tracking URL displays delivery status and refreshes every 30 seconds; it does not provide live rider GPS tracking.
 
-## 3. Receive delivery updates
+## 4 Webhook receiver to implement
 
-Give us separate HTTPS webhook URLs for test and live. We POST JSON to the URL for each environment. The event body is:
-
-```json
-{
-  "eventId": "<uuid>", "type": "rider_assigned", "version": 1,
-  "environment": "test", "occurredAt": "<ISO-8601 UTC>",
-  "data": {
-    "bookingId": "<uuid>", "externalOrderId": "UR-ORDER-12345",
-    "status": "rider_assigned", "rider": {
-      "name": "Rider Name", "phone": "+919876543212", "vehicleNumber": "TN 36 AB 1234"
-    },
-    "trackingUrl": "<HTTPS tracking URL>", "reason": null
-  }
-}
-```
-
-The envelope and `data.bookingId` stay the same for all events. Event types and relevant fields:
-
-| Type | `data.status` | Relevant data |
-| --- | --- | --- |
-| `rider_assigned` | `rider_assigned` | `rider`, `trackingUrl` |
-| `picked_up` | `picked_up` | `photoUrl` (signed pickup photo link) |
-| `delivered` | `delivered` | `photoUrl` (signed delivery photo link) |
-| `failed` | `failed` | `reason`: `no_rider_found`, `rider_cancelled`, or `customer_not_reachable` |
-| `cancelled` | `cancelled` | `reason` |
-| `status_updated` | `rider_assigned` or `picked_up` | Rider arrived at pickup or delivery; `version` distinguishes the update |
-| `return_requested` / `returned` | same as type | Return workflow after a failed delivery |
-
-Example `picked_up` event:
-
-```json
-{"eventId":"<uuid>","type":"picked_up","version":2,"environment":"test","occurredAt":"<ISO-8601 UTC>","data":{"bookingId":"<uuid>","externalOrderId":"UR-ORDER-12345","status":"picked_up","rider":{"name":"Rider Name","phone":"+919876543212","vehicleNumber":"TN 36 AB 1234"},"trackingUrl":"<HTTPS tracking URL>","reason":null,"photoUrl":"<signed HTTPS pickup photo URL>"}}
-```
-
-Example `delivered` event:
-
-```json
-{"eventId":"<uuid>","type":"delivered","version":3,"environment":"test","occurredAt":"<ISO-8601 UTC>","data":{"bookingId":"<uuid>","externalOrderId":"UR-ORDER-12345","status":"delivered","rider":{"name":"Rider Name","phone":"+919876543212","vehicleNumber":"TN 36 AB 1234"},"trackingUrl":"<HTTPS tracking URL>","reason":null,"photoUrl":"<signed HTTPS delivery photo URL>"}}
-```
-
-Example `failed` event:
-
-```json
-{"eventId":"<uuid>","type":"failed","version":2,"environment":"test","occurredAt":"<ISO-8601 UTC>","data":{"bookingId":"<uuid>","externalOrderId":"UR-ORDER-12345","status":"failed","rider":null,"trackingUrl":"<HTTPS tracking URL>","reason":"no_rider_found"}}
-```
-
-Example `cancelled` event:
-
-```json
-{"eventId":"<uuid>","type":"cancelled","version":2,"environment":"test","occurredAt":"<ISO-8601 UTC>","data":{"bookingId":"<uuid>","externalOrderId":"UR-ORDER-12345","status":"cancelled","rider":null,"trackingUrl":"<HTTPS tracking URL>","reason":"Customer cancelled"}}
-```
-
-The response to `GET /orders/{bookingId}` supplies `pickedUpAt`, `deliveredAt`, `pickupPhotoUrl`, and `deliveryPhotoUrl` after the relevant steps. Photo links expire after seven days; download them promptly. The tracking link is a status page that refreshes every 30 seconds, not a live rider map.
-
-Webhook headers:
+UrPharmacy supplies an endpoint such as:
 
 ```text
-X-Pickus-Event-Id: <eventId>
-X-Pickus-Timestamp: <Unix seconds>
-X-Pickus-Signature: sha256=<lowercase hex HMAC-SHA256>
+POST https://<URPHARMACY_HOST>/<DELIVERY_WEBHOOK_PATH>
 ```
 
-Compute the HMAC with the environment's webhook secret over `timestamp + "." + raw_request_body` (UTF-8 bytes). Verify the signature before processing. Deduplicate using `eventId` and use `version` to order updates per booking. Reply with HTTP **200** only after persisting the event. We retry non-200 responses and transport failures with increasing delay, up to one hour between attempts. Events for one booking are sent in order.
+This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON to the configured test/live URL. Each event contains eventId, type, version, environment, occurredAt and data.
 
-## 4. Cancel or check status
+```json
+{
+  "eventId": "<EVENT_UUID>",
+  "type": "rider_assigned",
+  "version": 1,
+  "environment": "test",
+  "occurredAt": "<ISO_8601_UTC>",
+  "data": {
+    "bookingId": "<BOOKING_UUID>",
+    "externalOrderId": "UR-ORDER-12345",
+    "status": "rider_assigned",
+    "rider": {
+      "name": "Rider Name",
+      "phone": "+919876543212",
+      "vehicleNumber": "TN 36 AB 1234"
+    },
+    "trackingUrl": "<HTTPS_STATUS_PAGE>",
+    "reason": null
+  }
+}
+```
 
-`POST /orders/{bookingId}/cancel` with body `{"reason":"Customer cancelled"}`. Returns the booking object with `status: "cancelled"`. Cancellation is allowed only while requested, accepted, or at pickup; after pickup it returns HTTP 409.
+| Event type | UrPharmacy action |
+| --- | --- |
+| rider_assigned | Show rider name, phone, vehicle and tracking URL |
+| rider_location | Update the rider marker using data.location |
+| status_updated | Save the newer version; arrival updates may retain the same partner status |
+| picked_up | Mark parcel picked up; store data.photoUrl when present |
+| delivered | Mark delivery completed; store data.photoUrl when present |
+| failed | Record reason and notify operations |
+| cancelled | Mark cancelled and record reason |
+| return_requested | Start the return workflow |
+| returned | Mark the return completed |
 
-`GET /orders/{bookingId}` returns the latest booking object shown in step 2, including status, rider, timestamps, photo URLs, and failure reason. Use this as backup when a webhook update was missed.
+For `picked_up` and `delivered`, `data.photoUrl` is a signed proof-photo link when a photo exists. For `failed` and `cancelled`, `data.reason` describes the outcome. `data.status` gives the current partner status for every event; `status_updated` may keep the same status while its version increases. `rider_location` includes `data.location` instead of rider and tracking fields.
 
-## Integration setup to exchange
+Failure reasons include no_rider_found, rider_cancelled and customer_not_reachable. An unassigned order can fail when its assignment deadline expires. Rider, tracking and photo fields may be null or absent where not applicable. Photo proof is not guaranteed for an authorized admin status override.
 
-Rider location extension: `GET /orders/{bookingId}/location` uses the same API key and returns `trackingActive`, `refreshIntervalSeconds: 60`, `locationState` and `location` (`latitude`, `longitude`, `accuracyMeters`, `capturedAt`). Signed `rider_location` webhooks also carry `data.location`, limited to one per booking per minute when fresh GPS arrives from the online foreground rider app. No fresh position means `location: null`; completed/unassigned orders return inactive tracking. This extension requires the updated backend and rider APK. See `URPHARMACY_INTEGRATION_SHARE.html` for the full response and lifecycle limits.
+### Verify and acknowledge every event
 
-UrPharmacy supplies the test and live HTTPS webhook URLs. We provision distinct test and live API keys and webhook signing secrets, then share them securely. Test the quote, booking, rider update, photo download, failure, cancel, and status flows before enabling live bookings. Live pricing, tax setting, road routing, public tracking URL, photo signing key, and the delivery webhook worker must be configured on our server. Do not use the Captain app's Google Maps key, Firebase credentials, database URL, or JWT secret for partner access.
+```text
+X-Pickus-Event-Id: <EVENT_UUID>
+X-Pickus-Timestamp: <UNIX_SECONDS>
+X-Pickus-Signature: sha256=<LOWERCASE_HEX_HMAC>
+```
+
+Using the environment's webhook secret, calculate HMAC-SHA256 over the UTF-8 bytes of timestamp + "." + raw_request_body. Compare the signature in constant time before processing. Preserve the exact raw body; parsing and reserializing JSON can change it. Check timestamp freshness against an agreed tolerance, for example five minutes with synchronized clocks.
+
+Deduplicate on eventId and match the header ID to the body ID. Acknowledge an already stored valid event with HTTP 200. Apply increasing version values per booking so delayed updates cannot roll status backward. Persist the event before replying with exactly HTTP 200; process slower downstream tasks asynchronously.
+
+Pickus uses a 10-second request timeout and rejects redirects. Non-200 replies and transport failures are retried with exponential backoff, starting around five seconds and capped at one hour between attempts. An older unacknowledged event blocks later events for that booking. Delivery is at least once; receivers must handle duplicates. There is no documented fixed total retry count, so monitor and reconcile failures.
+
+Photo URLs are signed and expire after seven days from generation. Download them promptly into authorized storage. If a new link is needed, retrieve the current booking state. Avoid exposing customer contact data or proof links in public logs.
+
+## 5 Rider location updates
+
+GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may poll this endpoint every 60 seconds for an assigned active booking, or use signed rider_location webhooks. Example response:
+
+```json
+{
+  "bookingId": "<BOOKING_UUID>",
+  "externalOrderId": "UR-ORDER-12345",
+  "environment": "test",
+  "status": "rider_assigned",
+  "trackingActive": true,
+  "refreshIntervalSeconds": 60,
+  "locationState": "available",
+  "location": {
+    "latitude": 11.519647,
+    "longitude": 77.436162,
+    "accuracyMeters": 15,
+    "capturedAt": "<ISO_8601_UTC>"
+  }
+}
+```
+
+The rider app sends GPS updates approximately once per minute while signed in, online and in the foreground. GPS, connectivity and app lifecycle can delay updates; this is not a guaranteed background tracking service. Arrival/proof actions may refresh GPS sooner.
+
+Each accepted fresh position may queue a signed rider_location event, limited to one event per booking per minute. Its data contains bookingId, externalOrderId, status and the location object shown above. It uses the same signature and ordered delivery rules as other events. Status and location events share the booking version sequence; location events do not change the delivery status.
+
+When no fresh accurate position is available, location is null and locationState is unavailable. After the assignment ends or the order is completed/cancelled/returned, trackingActive is false, location is null and locationState is inactive. Do not keep displaying an old marker as live; show capturedAt and clear or mark stale data. Location is available only for bookings accessible with your environment's API key. The public tracking URL remains a status page.
+
+This location endpoint and event require deployment of the updated backend and rider APK. Confirm their availability with Pickus before enabling them in your application.
+
+## 6 Status lookup and cancellation
+
+GET /orders/{bookingId} returns the booking response shape, updated with current status, rider, timestamps, failure reason and available proof links. Use this for reconciliation if a webhook is delayed.
+
+POST /orders/{bookingId}/cancel
+
+```json
+{"reason":"Customer cancelled"}
+```
+
+Cancellation is allowed while the order is requested, assigned or at pickup. After pickup, cancellation returns HTTP 409; operations must resolve the delivery/return workflow.
+
+| HTTP status | Expected handling |
+| --- | --- |
+| 400 | Correct invalid or missing fields |
+| 401 | Verify the provided API key and its environment |
+| 404 | Check booking/quote ID and environment |
+| 409 | Inspect conflict such as expired quote, changed duplicate booking or late cancellation |
+| 413 / 415 | Reduce request size / send uncompressed JSON |
+| 422 | Check service area eligibility |
+| 429 | Back off and respect Retry-After |
+| 500 / 503 | Retry with backoff; contact Pickus if persistent |
+
+Error responses include a JSON error message. Do not assume a booking failed merely because the client timed out.
+
+## 7 Joint acceptance and credential exchange
+
+1. UrPharmacy sends its HTTPS test webhook URL and technical contact to Pickus.
+2. Pickus confirms hosted test configuration and supplies TEST_API_KEY and TEST_WEBHOOK_SECRET separately through a secure channel.
+3. UrPharmacy creates a quote and booking, saves both IDs, and repeats an unchanged booking to verify idempotency.
+4. Both teams verify rider assignment, pickup, delivery, available photo links, no-rider failure, cancellation and status reconciliation.
+5. UrPharmacy verifies invalid-signature rejection, duplicate-event handling and HTTP 500 retry/recovery. Pickus confirms its webhook worker is running.
+6. After test acceptance, exchange the live webhook URL and separate LIVE_API_KEY and LIVE_WEBHOOK_SECRET. Pickus confirms live routing, pricing, credentials and deployment before a controlled live booking.
+
+Only API keys and webhook signing secrets are shared for this integration. AWS credentials, database credentials, Firebase admin credentials, Google Maps server keys and internal JWT secrets are not partner credentials.
+
+**Current handoff status:** This contract is ready for UrPharmacy to implement. UrPharmacy's HTTPS test webhook URL and technical contact are still needed. Pickus must then configure the hosted test key, signing secret, delivery settings and webhook worker, and run a joint end-to-end test before declaring test delivery operational. Live access requires separate configuration and acceptance.
