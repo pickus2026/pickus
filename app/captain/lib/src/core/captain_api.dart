@@ -336,8 +336,12 @@ class CaptainApi {
   Future<Map<String, dynamic>?> wallet() async =>
       (await request('GET', '/wallet')) as Map<String, dynamic>?;
 
-  Future<void> saveGpayNumber(String number) async =>
-      request('PUT', '/wallet/gpay', {'gpayNumber': number});
+  Future<void> saveBankAccount(String name, String number, String ifsc) async =>
+      request('PUT', '/wallet/bank-account', {
+        'accountHolderName': name.trim(),
+        'accountNumber': number.trim(),
+        'ifscCode': ifsc.trim().toUpperCase(),
+      });
 
   Future<void> requestWithdrawal() async =>
       request('POST', '/wallet/withdrawals', {});

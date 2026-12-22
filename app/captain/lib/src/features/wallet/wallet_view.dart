@@ -380,7 +380,7 @@ class _WalletViewState extends State<WalletView> {
               style: TextStyle(fontWeight: FontWeight.w800),
             ),
             subtitle: const CaptainText(
-              'Weekly withdrawal requests open every Tuesday (IST)',
+              'Weekly withdrawal requests open every Saturday (IST)',
               style: TextStyle(color: _muted),
             ),
             trailing: const Icon(Icons.chevron_right, color: _teal),
@@ -460,264 +460,103 @@ class _WalletViewState extends State<WalletView> {
   }
 
   Future<void> _showWithdrawal() async {
-    final controller = TextEditingController(
-      text: _wallet?['gpayNumber'] as String? ?? '',
+    final bank = _wallet?['bankAccount'] as Map?;
+    final holder = TextEditingController(
+      text: bank?['accountHolderName'] as String? ?? '',
     );
+    final number = TextEditingController(
+      text: bank?['accountNumber'] as String? ?? '',
+    );
+    final ifsc = TextEditingController(
+      text: bank?['ifscCode'] as String? ?? '',
+    );
+    final form = GlobalKey<FormState>();
     var saving = false;
     String? error;
     final route = ModalBottomSheetRoute<void>(
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: const Color(0xFFF3FBFF),
-      modalBarrierColor: const Color(0x99081118),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      constraints: const BoxConstraints(maxWidth: 550),
       builder: (sheet) => StatefulBuilder(
         builder: (sheet, update) => Padding(
           padding: EdgeInsets.fromLTRB(
             22,
-            12,
             22,
-            MediaQuery.viewInsetsOf(sheet).bottom +
-                MediaQuery.paddingOf(sheet).bottom +
-                22,
+            22,
+            MediaQuery.viewInsetsOf(sheet).bottom + 22,
           ),
           child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    width: 52,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF94A3B3),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+            child: Form(
+              key: form,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const CaptainText(
+                    'Withdraw Earnings',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                   ),
-                ),
-                const SizedBox(height: 18),
-                const Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: Color(0xFFCDF6FA),
-                      child: Icon(
-                        Icons.account_balance_wallet_outlined,
-                        color: Color(0xFF009AA8),
-                        size: 29,
-                      ),
-                    ),
-                    SizedBox(width: 15),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CaptainText(
-                            'Withdraw Earnings',
-                            style: TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF101018),
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          CaptainText(
-                            'Add your GPay number to receive payouts.',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Color(0xFF25304F),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                _WithdrawalBalance(
-                  amount: _wallet?['withdrawablePaise'] as int? ?? 0,
-                ),
-                const SizedBox(height: 24),
-                TextField(
-                  controller: controller,
-                  keyboardType: TextInputType.phone,
-                  maxLength: 10,
-                  onChanged: (_) => update(() {}),
-                  buildCounter:
-                      (
-                        _, {
-                        required currentLength,
-                        required isFocused,
-                        required maxLength,
-                      }) => null,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: const TextStyle(
-                    color: Color(0xFF25304F),
-                    fontSize: 14,
+                  const SizedBox(height: 16),
+                  _WithdrawalBalance(
+                    amount: _wallet?['withdrawablePaise'] as int? ?? 0,
                   ),
-                  decoration: InputDecoration(
-                    labelText: 'GPay Mobile Number',
-                    floatingLabelBehavior: FloatingLabelBehavior.always,
-                    labelStyle: const TextStyle(
-                      color: Color(0xFF25304F),
-                      fontWeight: FontWeight.w600,
+                  TextFormField(
+                    controller: holder,
+                    enabled: !saving,
+                    maxLength: 120,
+                    decoration: const InputDecoration(
+                      labelText: 'Account holder name',
                     ),
-                    hintText: 'Enter your GPay number',
-                    hintStyle: const TextStyle(color: Color(0xFF7C879D)),
-                    prefixIcon: const Icon(
-                      Icons.phone_outlined,
-                      color: Color(0xFF00A6B4),
-                      size: 22,
-                    ),
-                    suffixIcon: Padding(
-                      padding: const EdgeInsets.only(right: 12, top: 26),
-                      child: Text(
-                        '${controller.text.length}/10',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF455370),
-                        ),
-                      ),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: 18,
-                      horizontal: 12,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: Color(0xFF00B1BC),
-                        width: 1.5,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: Color(0xFF009AA8),
-                        width: 2,
-                      ),
-                    ),
+                    validator: (v) => (v?.trim().length ?? 0) >= 2
+                        ? null
+                        : 'Enter the account holder name',
                   ),
-                ),
-                const SizedBox(height: 13),
-                Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFF2F9FD), Color(0xFFE4F4F9)],
+                  TextFormField(
+                    controller: number,
+                    enabled: !saving,
+                    maxLength: 18,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Account number',
                     ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE0F1F8)),
+                    validator: (v) => RegExp(r'^\d{9,18}$').hasMatch(v ?? '')
+                        ? null
+                        : 'Enter a valid 9–18 digit account number',
                   ),
-                  child: const ListTile(
-                    enabled: false,
-                    leading: Icon(
-                      Icons.account_balance_outlined,
-                      color: Color(0xFF8293A5),
-                      size: 23,
-                    ),
-                    title: CaptainText(
-                      'Upload Bank Details',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF415170)),
-                    ),
-                    subtitle: CaptainText(
-                      'Currently unavailable',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF6E7C93)),
-                    ),
-                    trailing: Icon(
-                      Icons.lock_outline_rounded,
-                      color: Color(0xFF8299A8),
-                      size: 19,
-                    ),
-                    dense: true,
+                  TextFormField(
+                    controller: ifsc,
+                    enabled: !saving,
+                    maxLength: 11,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(labelText: 'IFSC code'),
+                    validator: (v) =>
+                        RegExp(
+                          r'^[A-Z]{4}0[A-Z0-9]{6}$',
+                        ).hasMatch(v?.trim().toUpperCase() ?? '')
+                        ? null
+                        : 'Enter a valid IFSC code',
                   ),
-                ),
-                const SizedBox(height: 15),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 17,
-                    vertical: 11,
+                  const CaptainText(
+                    'Withdrawal requests open every Saturday (IST).',
                   ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE4F4F9),
-                    borderRadius: BorderRadius.circular(17),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.info_outline,
-                        color: Color(0xFF009FB1),
-                        size: 19,
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: CaptainText(
-                          'Withdrawal requests open every Tuesday (IST).',
-                          style: TextStyle(
-                            color: Color(0xFF394765),
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(error!, style: const TextStyle(color: _debit)),
-                  ),
-                const SizedBox(height: 22),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF00B8BE), Color(0xFF007D8A)],
-                    ),
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x3300A4B4),
-                        blurRadius: 12,
-                        offset: Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      disabledBackgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
-                      minimumSize: const Size.fromHeight(50),
-                      foregroundColor: Colors.white,
-                      textStyle: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                  if (error != null)
+                    Text(error!, style: const TextStyle(color: Colors.red)),
+                  FilledButton(
                     onPressed: saving
                         ? null
                         : () async {
-                            if (!RegExp(
-                              r'^[6-9]\d{9}$',
-                            ).hasMatch(controller.text)) {
-                              update(
-                                () => error =
-                                    'Enter a valid 10-digit GPay mobile number',
-                              );
-                              return;
-                            }
+                            if (!form.currentState!.validate()) return;
                             update(() {
                               saving = true;
                               error = null;
                             });
                             try {
-                              await _api.saveGpayNumber(controller.text);
+                              await _api.saveBankAccount(
+                                holder.text,
+                                number.text,
+                                ifsc.text,
+                              );
                               if (_wallet?['withdrawalDay'] == true &&
                                   (_wallet?['withdrawablePaise'] as int? ?? 0) >
                                       0) {
@@ -728,42 +567,24 @@ class _WalletViewState extends State<WalletView> {
                               await _refresh();
                             } catch (e) {
                               if (sheet.mounted) {
-                                update(
-                                  () => error = e is CaptainApiException
-                                      ? e.message
-                                      : 'Could not save your request. Try again.',
-                                );
+                                update(() {
+                                  saving = false;
+                                  error = e.toString();
+                                });
                               }
-                            } finally {
-                              if (sheet.mounted) update(() => saving = false);
                             }
                           },
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.check_circle,
-                          color: Colors.white,
-                          size: 25,
-                        ),
-                        const SizedBox(width: 13),
-                        Flexible(
-                          child: Text(
-                            saving
-                                ? 'Please wait...'
-                                : _wallet?['withdrawalDay'] == true &&
-                                      (_wallet?['withdrawablePaise'] as int? ??
-                                              0) >
-                                          0
-                                ? 'Request withdrawal'
-                                : 'Save GPay Number',
-                          ),
-                        ),
-                      ],
+                    child: CaptainText(
+                      saving
+                          ? 'Saving…'
+                          : _wallet?['withdrawalDay'] == true &&
+                                (_wallet?['withdrawablePaise'] as int? ?? 0) > 0
+                          ? 'Request withdrawal'
+                          : 'Save bank account',
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -771,7 +592,9 @@ class _WalletViewState extends State<WalletView> {
     );
     await Navigator.of(context).push(route);
     await route.completed;
-    controller.dispose();
+    holder.dispose();
+    number.dispose();
+    ifsc.dispose();
   }
 
   Widget _historyHeader(BuildContext context) => Wrap(
@@ -1301,7 +1124,7 @@ class _WithdrawalBalance extends StatelessWidget {
                   ),
                   SizedBox(height: 3),
                   CaptainText(
-                    'Google Pay (GPay)',
+                    'Bank account',
                     style: TextStyle(
                       color: Color(0xFF25304F),
                       fontWeight: FontWeight.w500,

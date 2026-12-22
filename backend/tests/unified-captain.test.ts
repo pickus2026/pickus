@@ -104,7 +104,20 @@ test("one backend shares KYC, orders, support and earnings between captain and a
     return row;
   };
   const dispatch = new Map<string, any>();
+  const devices = new Map<string, any>();
   const db: any = {
+    deviceToken: {
+      upsert: async ({ where, create, update }: any) => {
+        const row = devices.has(where.token) ? { ...devices.get(where.token), ...update } : { ...create, active: true };
+        devices.set(where.token, row);
+        return row;
+      },
+      updateMany: async ({ where, data }: any) => {
+        let count = 0;
+        for (const row of devices.values()) if (matches(row, where)) { Object.assign(row, data); count++; }
+        return { count };
+      },
+    },
     deliveryDispatchSettings: {
       findUnique: async ({ where }: any) => dispatch.get(where.environment) ?? null,
       upsert: async ({ where, create, update }: any) => {
@@ -250,6 +263,15 @@ test("one backend shares KYC, orders, support and earnings between captain and a
     assert.equal((await call("/admin/captains", "GET", undefined, true)).status, 403);
     assert.equal((await call("/admin/captain-support", "GET", undefined, true)).status, 403);
     admin.superAdmin = true;
+    const deviceToken = "rider-test-fcm-token-1234567890";
+    assert.equal((await call("/v1/captain/devices/register-token", "POST", { token: deviceToken, platform: "ANDROID" }, true)).status, 401);
+    assert.equal((await call("/v1/captain/devices/register-token", "POST", { token: "short", platform: "ANDROID" })).status, 400);
+    assert.equal((await call("/v1/captain/devices/register-token", "POST", { token: deviceToken, platform: "ANDROID" })).status, 200);
+    assert.equal(devices.get(deviceToken).accountId, mobile.id);
+    assert.equal((await call("/v1/captain/devices/register-token", "DELETE", { token: deviceToken })).status, 200);
+    assert.equal(devices.get(deviceToken).active, false);
+    await call("/v1/captain/devices/register-token", "POST", { token: deviceToken, platform: "ANDROID" });
+    assert.equal(devices.get(deviceToken).active, true);
     assert.equal((await call("/admin/captains")).status, 401);
     assert.equal(
       (await call("/v1/captain/me", "GET", undefined, true)).status,
@@ -443,6 +465,25 @@ test("one backend shares KYC, orders, support and earnings between captain and a
         200,
       );
     }
+    assert.equal((await call(`/admin/captains/${captain.id}`, "PATCH", { kycStatus: "rejected" }, true)).status, 400);
+    assert.equal(captain.kyc.status, "approved");
+    assert.equal((await call(`/admin/captains/${captain.id}`, "PATCH", { kycStatus: "rejected", reason: "Licence image is unreadable" }, true)).status, 200);
+    assert.equal(captain.kyc.reason, "Licence image is unreadable");
+    assert.equal((await call(`/admin/captains/${captain.id}`, "PATCH", { kycStatus: "approved" }, true)).status, 200);
+    assert.equal(captain.kyc.reason, null);
+    const bankAccount = {
+      accountHolderName: "Test Rider",
+      accountNumber: "001234567890",
+      ifscCode: "SBIN0001234",
+    };
+    assert.equal((await call("/v1/wallet/bank-account", "PUT", bankAccount)).status, 200);
+    assert.deepEqual(captain.settings.bankAccount, bankAccount);
+    assert.equal(captain.settings.notifications, true);
+    const bankListing = await call("/admin/captains", "GET", undefined, true);
+    assert.equal(bankListing.status, 200);
+    assert.deepEqual((await bankListing.json()).rows[0].settings.bankAccount, bankAccount);
+    assert.equal((await call("/v1/wallet/bank-account", "PUT", { ...bankAccount, ifscCode: "INVALID" })).status, 400);
+    assert.deepEqual(captain.settings.bankAccount, bankAccount);
     const wallet = await (await call("/v1/wallet")).json();
     assert.equal(wallet.balancePaise, 7250);
     assert.equal(wallet.todayEarnedPaise, 7250);
@@ -527,9 +568,10 @@ test("one backend shares KYC, orders, support and earnings between captain and a
       0,
     );
     assert.equal((await call("/v1/auth/logout", "POST", {})).status, 200);
+    assert.equal(devices.get(deviceToken).active, false);
     assert.equal((await call("/v1/captain/me")).status, 401);
     assert.equal(audit.filter(entry => entry.action === 'delivery.dispatch_updated').length, 2);
-    assert.equal(audit.length, 4);
+    assert.equal(audit.length, 6);
   } finally {
     if (oldBase === undefined) delete process.env.DELIVERY_PUBLIC_URL;
     else process.env.DELIVERY_PUBLIC_URL = oldBase;

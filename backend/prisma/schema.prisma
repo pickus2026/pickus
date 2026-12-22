@@ -123,7 +123,8 @@ model CaptainWithdrawal {
   environment String
   weekKey String
   amountPaise Int
-  gpayNumber String
+  gpayNumber String?
+  bankAccount Json @default("{}")
   status String @default("requested")
   createdAt DateTime @default(now())
   @@unique([captainId, environment, weekKey])

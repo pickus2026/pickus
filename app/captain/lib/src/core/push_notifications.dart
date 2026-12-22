@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -10,12 +9,13 @@ import 'package:http/http.dart' as http;
 
 import 'captain_api.dart';
 
-class PushNotifications {
+class PushNotifications with WidgetsBindingObserver {
   PushNotifications._();
   static final instance = PushNotifications._();
   bool _started = false;
   String? _registeredToken;
-  String? _registeredUid;
+  String? _registeredSession;
+  bool _syncing = false;
 
   bool get _supported =>
       !kIsWeb &&
@@ -28,6 +28,8 @@ class PushNotifications {
   ) async {
     if (!_supported || _started || Firebase.apps.isEmpty) return;
     _started = true;
+    WidgetsBinding.instance.addObserver(this);
+    Timer.periodic(const Duration(minutes: 1), (_) => unawaited(sync()));
     FirebaseMessaging.onMessage.listen((message) {
       final notification = message.notification;
       final text = [
@@ -44,7 +46,6 @@ class PushNotifications {
     // The server currently sends to FCM registration tokens.
     // ignore: deprecated_member_use
     FirebaseMessaging.instance.onTokenRefresh.listen((_) => unawaited(sync()));
-    FirebaseAuth.instance.authStateChanges().listen((_) => unawaited(sync()));
     try {
       final initial = await FirebaseMessaging.instance.getInitialMessage();
       if (initial != null) {
@@ -56,6 +57,11 @@ class PushNotifications {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_requestPermissionAndSync());
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(sync());
   }
 
   Future<void> _requestPermissionAndSync() async {
@@ -82,11 +88,14 @@ class PushNotifications {
   }
 
   Future<void> sync() async {
-    if (!_supported || CaptainApi.instance.token == null) return;
+    final session = CaptainApi.instance.token;
+    if (!_supported || Firebase.apps.isEmpty || session == null || _syncing) {
+      return;
+    }
+    _syncing = true;
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return;
-      final permission = await FirebaseMessaging.instance.requestPermission();
+      final permission = await FirebaseMessaging.instance
+          .getNotificationSettings();
       if (permission.authorizationStatus != AuthorizationStatus.authorized &&
           permission.authorizationStatus != AuthorizationStatus.provisional) {
         return;
@@ -94,48 +103,59 @@ class PushNotifications {
       // The backend currently stores FCM registration tokens for Admin SDK send().
       // ignore: deprecated_member_use
       final token = await FirebaseMessaging.instance.getToken();
-      if (token == null || token.isEmpty) return;
-      if (_registeredToken == token && _registeredUid == user.uid) return;
-      final idToken = await user.getIdToken();
-      if (idToken == null) return;
-      final response = await http.post(
-        Uri.parse('${CaptainApi.baseUrl}/api/devices/register-token'),
-        headers: {
-          'Authorization': 'Bearer $idToken',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'token': token,
-          'platform': defaultTargetPlatform == TargetPlatform.iOS
-              ? 'IOS'
-              : 'ANDROID',
-        }),
-      );
-      if (response.statusCode == 200) {
+      if (token == null ||
+          token.isEmpty ||
+          CaptainApi.instance.token != session) {
+        return;
+      }
+      if (_registeredToken == token && _registeredSession == session) return;
+      final response = await http
+          .post(
+            Uri.parse(
+              '${CaptainApi.baseUrl}/api/v1/captain/devices/register-token',
+            ),
+            headers: {
+              'Authorization': 'Bearer $session',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'token': token,
+              'platform': defaultTargetPlatform == TargetPlatform.iOS
+                  ? 'IOS'
+                  : 'ANDROID',
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200 && CaptainApi.instance.token == session) {
         _registeredToken = token;
-        _registeredUid = user.uid;
+        _registeredSession = session;
       }
     } catch (_) {
-      // Retry when the session or FCM token changes, or on next app start.
+      // Retry on app resume, token refresh, and periodically while running.
+    } finally {
+      _syncing = false;
     }
   }
 
   Future<void> unregister() async {
     final token = _registeredToken;
+    final session = _registeredSession;
     _registeredToken = null;
-    _registeredUid = null;
-    if (!_supported || token == null) return;
+    _registeredSession = null;
+    if (!_supported || token == null || session == null) return;
     try {
-      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
-      if (idToken == null) return;
-      await http.delete(
-        Uri.parse('${CaptainApi.baseUrl}/api/devices/register-token'),
-        headers: {
-          'Authorization': 'Bearer $idToken',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({'token': token}),
-      );
+      await http
+          .delete(
+            Uri.parse(
+              '${CaptainApi.baseUrl}/api/v1/captain/devices/register-token',
+            ),
+            headers: {
+              'Authorization': 'Bearer $session',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'token': token}),
+          )
+          .timeout(const Duration(seconds: 10));
     } catch (_) {}
   }
 }

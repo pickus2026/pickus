@@ -3,6 +3,7 @@ import { Prisma, type CaptainAccount, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import sharp from "sharp";
 import multer from "multer";
+import { sendReviewEmail } from "./review-email.js";
 import {
   authenticateCaptain,
   publicCaptainProfile,
@@ -97,7 +98,7 @@ export function captainRoutes(
   r.use((req, _res, next) => {
     if (environment === 'test' && object(owner(req).settings).testOnly === true) return next();
     if (object(owner(req).kyc).status === "approved") return next();
-    if (/^\/(?:captain\/(?:me|kyc|documents|vehicle|settings)(?:\/|$)|auth\/logout$|support(?:\/|$)|notifications(?:\/|$))/.test(req.path)) return next();
+    if (/^\/(?:captain\/(?:me|kyc|documents|vehicle|settings|devices)(?:\/|$)|auth\/logout$|support(?:\/|$)|notifications(?:\/|$))/.test(req.path)) return next();
     next(new HttpError(403, "Your rider application is awaiting admin approval"));
   });
   r.post("/captain/location/address", rateLimit({
@@ -159,6 +160,29 @@ export function captainRoutes(
   r.get("/captain/me", (req, res) =>
     res.json(publicCaptainProfile(owner(req))),
   );
+  const deviceInput = z.object({
+    token: z.string().trim().min(20).max(4096),
+    platform: z.enum(["ANDROID", "IOS"]),
+  }).strict();
+  r.post("/captain/devices/register-token", async (req, res) => {
+    const body = deviceInput.parse(req.body);
+    const account = await db.mobileAccount.findUnique({ where: { firebaseUid: owner(req).firebaseUid } });
+    if (!account?.active || account.application !== "CAPTAIN") throw new HttpError(403, "Rider notification identity is unavailable");
+    await db.deviceToken.upsert({
+      where: { token: body.token },
+      create: { ...body, accountId: account.id },
+      update: { platform: body.platform, accountId: account.id, active: true },
+    });
+    res.json({ ok: true });
+  });
+  r.delete("/captain/devices/register-token", async (req, res) => {
+    const body = z.object({ token: z.string().trim().min(20).max(4096) }).strict().parse(req.body);
+    const account = await db.mobileAccount.findUnique({ where: { firebaseUid: owner(req).firebaseUid } });
+    if (account?.application === "CAPTAIN") {
+      await db.deviceToken.updateMany({ where: { token: body.token, accountId: account.id }, data: { active: false } });
+    }
+    res.json({ ok: true });
+  });
   r.patch("/captain/me", async (req, res) => {
     const data = z
       .object({
@@ -188,6 +212,10 @@ export function captainRoutes(
   });
   r.post("/auth/logout", async (req, res) => {
     await db.$transaction(async (tx) => {
+      const account = await tx.mobileAccount.findUnique({ where: { firebaseUid: owner(req).firebaseUid } });
+      if (account?.application === "CAPTAIN") {
+        await tx.deviceToken.updateMany({ where: { accountId: account.id }, data: { active: false } });
+      }
       await tx.captainAccount.update({
         where: { id: owner(req).id },
         data: { sessionVersion: { increment: 1 }, online: false },
@@ -512,7 +540,7 @@ export function captainRoutes(
     const withdrawnPaise = withdrawals.reduce((sum, w) => sum + w.amountPaise, 0);
     const availablePaise = Math.max(0, total - withdrawnPaise);
     const indiaNow = new Date(Date.now() + 330 * 60000);
-    const withdrawalDay = indiaNow.getUTCDay() === 2;
+    const withdrawalDay = indiaNow.getUTCDay() === 6;
     const today = indiaDay(new Date());
     const todayEarnedPaise = credits
       .filter((t) => t.postedAt && indiaDay(new Date(t.postedAt)) === today)
@@ -535,7 +563,7 @@ export function captainRoutes(
       balance: availablePaise / 100,
       currency: "INR",
       payouts: withdrawals.map((w) => ({ id: w.id, amountPaise: w.amountPaise, status: w.status, createdAt: w.createdAt.toISOString() })),
-      gpayNumber: owner(req).gpayNumber,
+      bankAccount: object(owner(req).settings).bankAccount ?? null,
       withdrawalDay,
       balancePaise: availablePaise,
       totalEarnedPaise: total,
@@ -547,16 +575,25 @@ export function captainRoutes(
       ),
     });
   });
-  r.put("/wallet/gpay", async (req, res) => {
-    const gpayNumber = z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit GPay mobile number").parse(req.body?.gpayNumber);
-    await db.captainAccount.update({ where: { id: owner(req).id }, data: { gpayNumber } });
-    res.json({ gpayNumber });
+  r.put("/wallet/bank-account", async (req, res) => {
+    const bankAccount = z.object({
+      accountHolderName: z.string().trim().min(2).max(120),
+      accountNumber: z.string().trim().regex(/^\d{9,18}$/, "Enter a valid 9–18 digit account number"),
+      ifscCode: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Enter a valid IFSC code"),
+    }).strict().parse(req.body);
+    await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "CaptainAccount" WHERE id = ${owner(req).id} FOR UPDATE`;
+      const account = await tx.captainAccount.findUniqueOrThrow({ where: { id: owner(req).id } });
+      await tx.captainAccount.update({ where: { id: account.id }, data: { settings: { ...object(account.settings), bankAccount } } });
+    });
+    res.json({ bankAccount });
   });
   r.post("/wallet/withdrawals", async (req, res) => {
     const indiaNow = new Date(Date.now() + 330 * 60000);
-    if (indiaNow.getUTCDay() !== 2) throw new HttpError(400, "Withdrawal requests open every Tuesday (IST).");
+    if (indiaNow.getUTCDay() !== 6) throw new HttpError(400, "Withdrawal requests open every Saturday (IST).");
     const captain = await db.captainAccount.findUniqueOrThrow({ where: { id: owner(req).id } });
-    if (!captain.gpayNumber) throw new HttpError(400, "Add your GPay number first.");
+    const bankAccount = object(object(captain.settings).bankAccount);
+    if (!bankAccount.accountHolderName || !bankAccount.accountNumber || !bankAccount.ifscCode) throw new HttpError(400, "Add your bank account details first.");
     const weekKey = indiaNow.toISOString().slice(0, 10);
     const credits = (await ownOrders(req)).map(transaction);
     const total = credits.reduce((sum, t) => sum + t.amountPaise, 0);
@@ -565,11 +602,11 @@ export function captainRoutes(
         const previous = await tx.captainWithdrawal.findMany({ where: { captainId: captain.id, environment } });
         const available = total - previous.reduce((sum, w) => sum + w.amountPaise, 0);
         if (available <= 0) throw new HttpError(400, "No earnings are available to withdraw.");
-        return tx.captainWithdrawal.create({ data: { captainId: captain.id, environment, weekKey, amountPaise: available, gpayNumber: captain.gpayNumber! } });
+        return tx.captainWithdrawal.create({ data: { captainId: captain.id, environment, weekKey, amountPaise: available, bankAccount } });
       });
       res.status(201).json({ id: withdrawal.id, amountPaise: withdrawal.amountPaise, status: withdrawal.status });
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new HttpError(409, "A withdrawal was already requested this Tuesday.");
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new HttpError(409, "A withdrawal was already requested this Saturday.");
       throw error;
     }
   });
@@ -790,8 +827,11 @@ export function captainAdminRoutes(
       .object({
         active: z.boolean().optional(),
         kycStatus: z.enum(["approved", "rejected"]).optional(),
+        reason: z.string().trim().min(5).max(1000).optional(),
       })
       .strict()
+      .refine(data => data.kycStatus !== "rejected" || !!data.reason, { message: "A rejection reason is required", path: ["reason"] })
+      .refine(data => !data.reason || data.kycStatus === "rejected", { message: "Reason is only allowed when rejecting KYC", path: ["reason"] })
       .parse(req.body);
     const saved = await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "CaptainAccount" WHERE id = ${id} FOR UPDATE`;
@@ -838,7 +878,7 @@ export function captainAdminRoutes(
             ? { online: false, sessionVersion: { increment: 1 } }
             : {}),
           ...(body.kycStatus
-            ? { kyc: { ...kyc, status: body.kycStatus } }
+            ? { kyc: { ...kyc, status: body.kycStatus, reason: body.kycStatus === "rejected" ? body.reason! : null } }
             : {}),
         },
       });
@@ -861,7 +901,10 @@ export function captainAdminRoutes(
       });
       return updated;
     });
-    res.json({ ...publicCaptainProfile(saved), active: saved.active });
+    const emailDelivery = body.kycStatus
+      ? await sendReviewEmail(saved.email, saved.name, body.kycStatus, body.reason)
+      : undefined;
+    res.json({ ...publicCaptainProfile(saved), active: saved.active, emailDelivery });
   });
   r.get("/captain-support", permission("support.view"), async (_req, res) =>
     res.json(

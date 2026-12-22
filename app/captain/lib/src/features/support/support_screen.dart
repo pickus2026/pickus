@@ -64,7 +64,7 @@ const _faqs = [
   (
     'wallet',
     'Can I add a bank account or withdraw?',
-    'Open Wallet & Payout to add your GPay number. You can request a withdrawal every Tuesday (IST). Bank details upload is unavailable.',
+    'Open Wallet & Payout to add your account holder name, bank account number and IFSC code. You can request a withdrawal every Saturday (IST).',
   ),
   (
     'account',
