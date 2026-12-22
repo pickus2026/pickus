@@ -232,6 +232,18 @@ export function CampaignForm({
       <div className="stack">
         <section className="card stack">
           <h2>Campaign content</h2>
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => {
+              const section = document.getElementById("notification-image");
+              section?.scrollIntoView({ behavior: "smooth", block: "start" });
+              section?.focus({ preventScroll: true });
+            }}
+          >
+            <ImagePlus size={20} />
+            {media ? "Change notification image" : "Add notification image"}
+          </button>
           <label>
             Internal campaign name
             <input
@@ -287,7 +299,7 @@ export function CampaignForm({
             addresses or identity information in lock-screen content.
           </div>
         </section>
-        <section className="card stack">
+        <section className="card stack" id="notification-image" tabIndex={-1}>
           <h2>Notification image</h2>
           {media ? (
             <div className="stack">

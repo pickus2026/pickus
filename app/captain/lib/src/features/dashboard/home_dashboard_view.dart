@@ -233,7 +233,9 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
             child: Row(
               children: [
                 Image.asset(
-                  'assets/images/greetings/boy_${_period.name}.png',
+                  widget.online
+                      ? 'assets/images/greetings/boy_morning.png'
+                      : 'assets/images/greetings/boy_evening.png',
                   width: illustrationWidth,
                   fit: BoxFit.contain,
                   alignment: Alignment.bottomCenter,
