@@ -21,12 +21,12 @@ export async function partnerRiderLocation(db: PrismaClient, environment: string
   const captain = trackingActive ? await db.captainAccount.findUnique({ where: { id: order.captainId! } }) : null;
   const location = coordinates(captain);
   return { bookingId: order.id, externalOrderId: order.externalOrderId, environment: order.environment,
-    status: partnerStatus(order.status), trackingActive, refreshIntervalSeconds: 60,
+    status: partnerStatus(order.status), trackingActive, refreshIntervalSeconds: 10,
     location, locationState: !trackingActive ? 'inactive' : location ? 'available' : 'unavailable' };
 }
 
 // GPS writes may be more frequent during arrival/proof checks. Queue at most one
-// partner location event per minute, with the same lock order as rider actions.
+// partner location event per ten seconds, with the same lock order as rider actions.
 export async function publishRiderLocation(db: PrismaClient, captainId: string, environment: string) {
   await db.$transaction(async (tx: Prisma.TransactionClient) => {
     await tx.$queryRaw`SELECT id FROM "CaptainAccount" WHERE id = ${captainId} FOR UPDATE`;
@@ -39,7 +39,7 @@ export async function publishRiderLocation(db: PrismaClient, captainId: string, 
     const order = await getOrder(tx, environment, candidate.id);
     if (order.captainId !== captainId || !activeOrder(order)) return;
     const previous = await tx.deliveryEvent.findFirst({ where: { orderId: order.id, type: 'rider_location' }, orderBy: { createdAt: 'desc' } });
-    if (previous && Date.now() - previous.createdAt.getTime() < 60000) return;
+    if (previous && Date.now() - previous.createdAt.getTime() < 10000) return;
     const updated = await tx.deliveryOrder.update({ where: { id: order.id }, data: { version: { increment: 1 } }, select: { version: true } });
     await tx.deliveryEvent.create({ data: { orderId: order.id, environment, version: updated.version, type: 'rider_location',
       payload: { bookingId: order.id, externalOrderId: order.externalOrderId,

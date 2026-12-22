@@ -1151,7 +1151,12 @@ class _ModuleScreenState extends State<ModuleScreen> {
       ),
       _tile('Navigation App', 'Google Maps', Icons.navigation_outlined),
       _tile('App Update', 'v1.0.0', Icons.system_update_outlined),
-      _tile('Privacy & Terms', '', Icons.privacy_tip_outlined),
+      _tile(
+        'Privacy & Terms',
+        '',
+        Icons.privacy_tip_outlined,
+        onTap: () => Navigator.pushNamed(context, '/privacy'),
+      ),
       _outline(
         'Logout',
         () => runApi(() async {
@@ -1530,7 +1535,11 @@ class _ModuleScreenState extends State<ModuleScreen> {
       autovalidateMode: AutovalidateMode.onUserInteraction,
       validator: (value) => label == 'Email'
           ? FieldValidation.email(value)
-          : FieldValidation.text(value, label, min: label == 'Full name' ? 2 : 1),
+          : FieldValidation.text(
+              value,
+              label,
+              min: label == 'Full name' ? 2 : 1,
+            ),
       controller: controller,
       keyboardType: type,
       decoration: InputDecoration(

@@ -300,6 +300,7 @@ test("one backend shares KYC, orders, support and earnings between captain and a
       409,
     );
     const photo = await sharp({
+      // Legacy four-file clients must receive an actionable upgrade message.
       create: { width: 8, height: 8, channels: 3, background: "white" },
     })
       .jpeg()

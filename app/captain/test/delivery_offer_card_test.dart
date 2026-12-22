@@ -3,6 +3,49 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('accept tap shows loading and disables actions', (tester) async {
+    var accepted = 0;
+    var busy = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, update) => DeliveryOfferCard(
+              order: {
+                'id': 'one',
+                'expiresAt': DateTime.now()
+                    .add(const Duration(minutes: 1))
+                    .toIso8601String(),
+              },
+              accepting: busy,
+              onAccept: () {
+                accepted++;
+                update(() => busy = true);
+              },
+              onMinimize: () {},
+              onReject: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final label = find.text('Accept Order');
+    final control = find
+        .ancestor(of: label, matching: find.byType(GestureDetector))
+        .first;
+    expect(
+      tester.getCenter(label).dx,
+      closeTo(tester.getCenter(control).dx, 1),
+    );
+    await tester.tap(label);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.tap(find.text('Accepting…'));
+    await tester.pump();
+    expect(accepted, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'offer fits a narrow phone and requires a completed accept swipe',
     (tester) async {
@@ -39,7 +82,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('₹65.99'), findsOneWidget);
-      final slider = find.text('Swipe to Accept Order');
+      final slider = find.text('Accept Order');
       await tester.drag(slider, const Offset(30, 0));
       await tester.pump();
       expect(accepted, 0);

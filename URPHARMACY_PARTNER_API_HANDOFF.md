@@ -218,7 +218,7 @@ Photo URLs are signed and expire after seven days from generation. Download them
 
 ## 5 Rider location updates
 
-GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may poll this endpoint every 60 seconds for an assigned active booking, or use signed rider_location webhooks. Example response:
+GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may poll this endpoint every 10 seconds for an assigned active booking, or use signed rider_location webhooks. Example response:
 
 ```json
 {
@@ -227,7 +227,7 @@ GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may 
   "environment": "test",
   "status": "rider_assigned",
   "trackingActive": true,
-  "refreshIntervalSeconds": 60,
+  "refreshIntervalSeconds": 10,
   "locationState": "available",
   "location": {
     "latitude": 11.519647,
@@ -238,9 +238,9 @@ GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may 
 }
 ```
 
-The rider app sends GPS updates approximately once per minute while signed in, online and in the foreground. GPS, connectivity and app lifecycle can delay updates; this is not a guaranteed background tracking service. Arrival/proof actions may refresh GPS sooner.
+The rider app sends GPS updates approximately every 10 seconds while signed in, online and in the foreground. GPS, connectivity and app lifecycle can delay updates; this is not a guaranteed background tracking service. Arrival/proof actions may refresh GPS sooner.
 
-Each accepted fresh position may queue a signed rider_location event, limited to one event per booking per minute. Its data contains bookingId, externalOrderId, status and the location object shown above. It uses the same signature and ordered delivery rules as other events. Status and location events share the booking version sequence; location events do not change the delivery status.
+Each accepted fresh position may queue a signed rider_location event, limited to one event per booking per 10 seconds. Its data contains bookingId, externalOrderId, status and the location object shown above. It uses the same signature and ordered delivery rules as other events. Status and location events share the booking version sequence; location events do not change the delivery status.
 
 Riders confirm arrival with **Reached shop** or **Reached customer** in the app. Confirmation requires fresh precise GPS within 200 metres of the corresponding stop. The signed `status_updated` webhook includes `data.arrivalStage: "shop"` and `data.message: "Rider has reached the shop."`, or `data.arrivalStage: "customer"` and `data.message: "Rider has reached the customer location."`. UrPharmacy should display or notify the corresponding message once per event ID. Live GPS updates currently depend on the rider app running with location access; continuous tracking while the app is suspended is not guaranteed.
 

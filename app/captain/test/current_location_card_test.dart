@@ -37,7 +37,7 @@ void main() {
     await tester.pump();
     expect(find.text('11.519647, 77.436162'), findsOneWidget);
     expect(
-      find.text('GPS updated. Refreshes every minute while online.'),
+      find.text('GPS updated. Refreshes every 10 seconds while online.'),
       findsOneWidget,
     );
     CaptainApi.instance.currentPosition.value = null;

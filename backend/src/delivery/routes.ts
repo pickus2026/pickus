@@ -68,7 +68,7 @@ export function deliveryPublicRoutes(db: PrismaClient) {
     const order = await db.deliveryOrder.findUnique({ where: { trackingToken: token }, select: { status: true, updatedAt: true, createdAt: true } });
     if (!order || Date.now() - order.createdAt.getTime() > 30 * 86400000) throw new HttpError(404, 'Tracking link expired or not found');
     const status = partnerStatus(order.status).replaceAll('_', ' ');
-    res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="30"><title>Pickus delivery status</title><body><main><h1>Pickus delivery</h1><h2>${status}</h2><p>Updated ${order.updatedAt.toISOString()}</p><p>This page refreshes every 30 seconds. This is delivery status tracking, not a live rider map.</p></main></body></html>`);
+    res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="10"><title>Pickus delivery status</title><body><main><h1>Pickus delivery</h1><h2>${status}</h2><p>Updated ${order.updatedAt.toISOString()}</p><p>This page refreshes every 10 seconds. This is delivery status tracking, not a live rider map.</p></main></body></html>`);
   });
   return r;
 }

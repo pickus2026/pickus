@@ -318,7 +318,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
               ),
               const SizedBox(height: 17),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 0),
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final travel = (box.maxWidth - 64).clamp(
@@ -330,6 +330,9 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                       button: true,
                       onTap: widget.accepting || seconds == 0 ? null : _accept,
                       child: GestureDetector(
+                        onTap: widget.accepting || seconds == 0
+                            ? null
+                            : _accept,
                         onHorizontalDragUpdate: widget.accepting || seconds == 0
                             ? null
                             : (details) => setState(
@@ -349,7 +352,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                                 }
                               },
                         child: Container(
-                          height: 56,
+                          height: 60,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(32),
                             gradient: const LinearGradient(
@@ -374,8 +377,8 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                             children: [
                               Padding(
                                 padding: const EdgeInsets.only(
-                                  left: 62,
-                                  right: 30,
+                                  left: 64,
+                                  right: 64,
                                 ),
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
@@ -384,7 +387,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                                         ? 'Accepting…'
                                         : seconds == 0
                                         ? 'Offer expired'
-                                        : 'Swipe to Accept Order',
+                                        : 'Accept Order',
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 17,
@@ -402,7 +405,9 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                                 ),
                               ),
                               Positioned(
-                                left: 2 + _slide * travel,
+                                left: widget.accepting
+                                    ? 2
+                                    : 2 + _slide * travel,
                                 child: Container(
                                   width: 58,
                                   height: 46,
@@ -420,7 +425,8 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                                       ? const Padding(
                                           padding: EdgeInsets.all(13),
                                           child: CircularProgressIndicator(
-                                            strokeWidth: 2,
+                                            strokeWidth: 3,
+                                            color: Color(0xFF008520),
                                           ),
                                         )
                                       : const Icon(

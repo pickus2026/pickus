@@ -358,6 +358,9 @@ export function captainRoutes(
     res.status(201).json(document);
   });
   r.put("/captain/kyc", async (req, res) => {
+    if (req.body && ["identityBackId", "licenceBackId", "vehicleRcBackId"].some(field => !req.body[field])) {
+      throw new HttpError(400, "Front and back images are required for Identity Proof, Driving Licence and Vehicle RC. Update the Rider app and select both sides before continuing.");
+    }
     const body = z
       .object({
         identityId: z.uuid(),

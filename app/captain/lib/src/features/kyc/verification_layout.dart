@@ -251,6 +251,10 @@ class VerificationLayout extends StatelessWidget {
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(double.infinity, 50),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
                         backgroundColor: Colors.transparent,
                         shadowColor: Colors.transparent,
                         foregroundColor: Colors.white,
@@ -260,28 +264,26 @@ class VerificationLayout extends StatelessWidget {
                         ),
                       ),
                       onPressed: saving ? null : onSubmit,
-                      child: Stack(
-                        alignment: Alignment.center,
+                      child: Row(
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.verified_user_outlined,
-                                size: 25,
-                              ),
-                              const SizedBox(width: 9),
-                              CaptainText(
-                                saving ? 'Uploading…' : 'Verify & Continue',
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                          const SizedBox(
+                            width: 28,
+                            child: Icon(Icons.verified_user_outlined, size: 25),
                           ),
-                          const Positioned(
-                            right: 0,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: CaptainText(
+                              saving ? 'Uploading…' : 'Verify & Continue',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const SizedBox(
+                            width: 28,
                             child: Icon(Icons.arrow_forward, size: 23),
                           ),
                         ],

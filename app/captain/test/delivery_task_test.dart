@@ -13,6 +13,22 @@ void main() {
     expect(normalizedPhone(null), isNull);
   });
   for (final width in [320.0, 382.0]) {
+    testWidgets('expanded task shows full partner ID at width $width', (tester) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(home: DeliveryTaskView(
+        order: const {'id': '852b42e9-40ba-47e6-a97e-c872bbcfe111', 'externalOrderId': 'UR-11111-1', 'status': 'accepted', 'store': {'name': 'Medical Shop', 'address': 'A long street address near the pharmacy in Erode'}},
+        loading: false, demo: false, navigate: (_) {}, refresh: () async {},
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('Order #UR-11111-1'), findsOneWidget);
+      await tester.ensureVisible(find.text('Go to Pickup').last);
+      final action = find.ancestor(of: find.text('Go to Pickup').last, matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton)).first;
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(58));
+      expect(tester.takeException(), isNull);
+    });
     testWidgets('delivery task fits width $width and preserves actions', (tester) async {
       tester.view.physicalSize = Size(width, 750);
       tester.view.devicePixelRatio = 1;

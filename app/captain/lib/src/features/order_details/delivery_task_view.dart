@@ -52,6 +52,7 @@ class DeliveryTaskView extends StatelessWidget {
     if (km is! num) return '— km';
     return '${km.toStringAsFixed(2)} km';
   }
+
   String get _eta => order?['estimatedMinutes'] != null
       ? '${order!['estimatedMinutes']} min'
       : demo
@@ -83,126 +84,146 @@ class DeliveryTaskView extends StatelessWidget {
     backgroundColor: const Color(0xFFF0F9FF),
     body: BikeRefreshIndicator(
       onRefresh: refresh,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Column(
-              children: [
-                _header(context),
-                if (loading)
-                  const Padding(
-                    padding: EdgeInsets.all(40),
-                    child: BikeLoader(),
-                  )
-                else if (order == null)
-                  Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      children: [
-                        const Icon(
-                          Icons.inventory_2_outlined,
-                          size: 48,
-                          color: _blue,
-                        ),
-                        const SizedBox(height: 12),
-                        const CaptainText(
-                          'No active order selected',
-                          style: TextStyle(
-                            color: _navy,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+      child: LayoutBuilder(
+        builder: (context, viewport) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                children: [
+                  _header(context),
+                  if (loading)
+                    const Padding(
+                      padding: EdgeInsets.all(40),
+                      child: BikeLoader(),
+                    )
+                  else if (order == null)
+                    Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.inventory_2_outlined,
+                            size: 48,
+                            color: _blue,
                           ),
-                        ),
-                        TextButton(
-                          onPressed: () => navigate('order_request'),
-                          child: const CaptainText('View available orders'),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Column(
-                      children: [
-                        _summary(),
-                        const SizedBox(height: 7),
-                        _progress(),
-                        const SizedBox(height: 8),
-                        _mapPreview(context),
-                        const SizedBox(height: 8),
-                        _card(
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 11,
-                            ),
-                            child: Column(
-                              children: [
-                                _stop(context, true),
-                                if (_pickedUp)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      vertical: 10,
-                                      horizontal: 12,
-                                    ),
-                                    child: Divider(
-                                      height: 1,
-                                      color: Color(0xFFDDEBF6),
-                                    ),
-                                  ),
-                                if (_pickedUp) _stop(context, false),
-                              ],
+                          const SizedBox(height: 12),
+                          const CaptainText(
+                            'No active order selected',
+                            style: TextStyle(
+                              color: _navy,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
+                          TextButton(
+                            onPressed: () => navigate('order_request'),
+                            child: const CaptainText('View available orders'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight:
+                              (viewport.maxHeight -
+                                      140 -
+                                      MediaQuery.paddingOf(context).top -
+                                      14)
+                                  .clamp(0, double.infinity),
                         ),
-                        const SizedBox(height: 9),
-                        _package(),
-                        const SizedBox(height: 12),
-                        if (![
-                          'delivered',
-                          'failed',
-                          'return_requested',
-                        ].contains(_status))
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: FilledButton.icon(
-                                onPressed: () => navigate(switch (_status) {
-                                  'picked_up' => 'delivery_navigation',
-                                  'at_delivery' => 'delivery_verification',
-                                  'at_pickup' => 'pickup_verification',
-                                  _ => 'pickup_navigation',
-                                }),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: _blue,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 13,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _summary(),
+                            const SizedBox(height: 7),
+                            _progress(),
+                            const SizedBox(height: 8),
+                            _mapPreview(context),
+                            const SizedBox(height: 8),
+                            _card(
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 11,
                                 ),
-                                icon: const Icon(Icons.near_me),
-                                label: CaptainText(switch (_status) {
-                                  'picked_up' => 'Continue to Customer',
-                                  'at_delivery' => 'Verify Delivery',
-                                  'at_pickup' => 'Verify Pickup',
-                                  _ => 'Go to Pickup',
-                                }),
+                                child: Column(
+                                  children: [
+                                    _stop(context, true),
+                                    if (_pickedUp)
+                                      const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 10,
+                                          horizontal: 12,
+                                        ),
+                                        child: Divider(
+                                          height: 1,
+                                          color: Color(0xFFDDEBF6),
+                                        ),
+                                      ),
+                                    if (_pickedUp) _stop(context, false),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        SizedBox(
-                          height: MediaQuery.paddingOf(context).bottom + 12,
+                            const SizedBox(height: 9),
+                            _package(),
+                            const SizedBox(height: 12),
+                            if (![
+                              'delivered',
+                              'failed',
+                              'return_requested',
+                            ].contains(_status))
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: FilledButton.icon(
+                                    onPressed: () => navigate(switch (_status) {
+                                      'picked_up' => 'delivery_navigation',
+                                      'at_delivery' => 'delivery_verification',
+                                      'at_pickup' => 'pickup_verification',
+                                      _ => 'pickup_navigation',
+                                    }),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _blue,
+                                      minimumSize: const Size.fromHeight(58),
+                                      textStyle: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 13,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.near_me),
+                                    label: CaptainText(switch (_status) {
+                                      'picked_up' => 'Continue to Customer',
+                                      'at_delivery' => 'Verify Delivery',
+                                      'at_pickup' => 'Verify Pickup',
+                                      _ => 'Go to Pickup',
+                                    }),
+                                  ),
+                                ),
+                              ),
+                            SizedBox(
+                              height: MediaQuery.paddingOf(context).bottom + 12,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -211,7 +232,7 @@ class DeliveryTaskView extends StatelessWidget {
   );
 
   Widget _header(BuildContext context) => Container(
-    height: 100 + MediaQuery.paddingOf(context).top,
+    height: 140 + MediaQuery.paddingOf(context).top,
     clipBehavior: Clip.antiAlias,
     decoration: const BoxDecoration(
       color: Color(0xFF004984),
@@ -235,8 +256,8 @@ class DeliveryTaskView extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     SizedBox(
-                      width: 30,
-                      height: 30,
+                      width: 44,
+                      height: 44,
                       child: IconButton(
                         tooltip: context.tr('Back'),
                         padding: EdgeInsets.zero,
@@ -257,7 +278,7 @@ class DeliveryTaskView extends StatelessWidget {
                       ),
                     ),
                     SizedBox(
-                      height: 28,
+                      height: 40,
                       child: TextButton.icon(
                         onPressed: () => navigate('support'),
                         style: TextButton.styleFrom(
@@ -282,7 +303,7 @@ class DeliveryTaskView extends StatelessWidget {
                   'Delivery Task',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 22,
+                    fontSize: 28,
                     height: 1.1,
                     fontWeight: FontWeight.w800,
                   ),
@@ -329,14 +350,14 @@ class DeliveryTaskView extends StatelessWidget {
           text,
           style: TextStyle(
             color: foreground,
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
         ),
       );
   Widget _summary() => _card(
     Padding(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(14),
       child: Column(
         children: [
           Row(
@@ -361,26 +382,27 @@ class DeliveryTaskView extends StatelessWidget {
                   children: [
                     CaptainText(
                       'Order #{order}',
-                      values: {'order': '${order?['id'] ?? ''}'},
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      values: {
+                        'order':
+                            '${order?['externalOrderId'] ?? order?['id'] ?? ''}',
+                      },
                       style: const TextStyle(
                         color: _navy,
                         fontWeight: FontWeight.w900,
-                        fontSize: 15,
+                        fontSize: 18,
                       ),
                     ),
                     const CaptainText(
                       'Medical Delivery',
-                      style: TextStyle(fontSize: 11, color: Color(0xFF556E8D)),
+                      style: TextStyle(fontSize: 13, color: Color(0xFF556E8D)),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 4),
-              _badge(_statusLabel),
             ],
           ),
+          const SizedBox(height: 10),
+          Align(alignment: Alignment.centerLeft, child: _badge(_statusLabel)),
           const SizedBox(height: 9),
           Container(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -433,7 +455,7 @@ class DeliveryTaskView extends StatelessWidget {
                     value,
                     style: const TextStyle(
                       color: _navy,
-                      fontSize: 12,
+                      fontSize: 16,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -441,7 +463,7 @@ class DeliveryTaskView extends StatelessWidget {
                     label,
                     style: const TextStyle(
                       color: Color(0xFF6B7E95),
-                      fontSize: 9,
+                      fontSize: 11,
                     ),
                   ),
                 ],
@@ -460,7 +482,7 @@ class DeliveryTaskView extends StatelessWidget {
     ];
     return _card(
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 18),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: List.generate(
@@ -523,7 +545,7 @@ class DeliveryTaskView extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: i == _step ? _navy : const Color(0xFF5E7B99),
-                      fontSize: 9,
+                      fontSize: 11,
                       fontWeight: i == _step
                           ? FontWeight.w800
                           : FontWeight.w500,
@@ -540,8 +562,12 @@ class DeliveryTaskView extends StatelessWidget {
 
   Widget _mapPreview(BuildContext context) => _card(
     ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       leading: const Icon(Icons.location_on_outlined, color: _blue),
-      title: const CaptainText('View location'),
+      title: const CaptainText(
+        'View location',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      ),
       subtitle: CaptainText(
         _pickedUp ? 'Deliver to Customer' : 'Pickup from Medical Shop',
       ),
@@ -576,7 +602,7 @@ class DeliveryTaskView extends StatelessWidget {
                 style: const TextStyle(
                   color: _navy,
                   fontWeight: FontWeight.w900,
-                  fontSize: 14,
+                  fontSize: 17,
                 ),
               ),
               Row(
@@ -592,7 +618,7 @@ class DeliveryTaskView extends StatelessWidget {
                       address,
                       style: const TextStyle(
                         color: _navy,
-                        fontSize: 10,
+                        fontSize: 14,
                         height: 1.25,
                       ),
                     ),
@@ -626,8 +652,8 @@ class DeliveryTaskView extends StatelessWidget {
     bool filled,
     VoidCallback onTap,
   ) => SizedBox(
-    width: filled ? 55 : 44,
-    height: 46,
+    width: filled ? 68 : 48,
+    height: 64,
     child: Material(
       color: filled ? _blue : const Color(0xFFF8FCFF),
       shape: RoundedRectangleBorder(
@@ -649,7 +675,7 @@ class DeliveryTaskView extends StatelessWidget {
                   style: TextStyle(
                     color: filled ? Colors.white : _navy,
                     fontWeight: FontWeight.w700,
-                    fontSize: 9,
+                    fontSize: 12,
                   ),
                 ),
               ),
@@ -678,7 +704,7 @@ class DeliveryTaskView extends StatelessWidget {
           'Package Details',
           style: TextStyle(
             color: _navy,
-            fontSize: 12,
+            fontSize: 17,
             fontWeight: FontWeight.w900,
           ),
         ),

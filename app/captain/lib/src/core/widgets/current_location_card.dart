@@ -42,7 +42,7 @@ class _CurrentLocationCardState extends State<CurrentLocationCard> {
           '${position.longitude.toStringAsFixed(6)}';
       _accuracy = position.accuracy.round();
       _address = null;
-      _message = 'GPS updated. Refreshes every minute while online.';
+      _message = 'GPS updated. Refreshes every 10 seconds while online.';
     });
   }
 

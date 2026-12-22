@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { partnerRiderLocation, publishRiderLocation } from '../src/delivery/rider-location.js';
 
-test('partner location events are minute-limited and stop after delivery', async () => {
+test('partner location events are ten-second-limited and stop after delivery', async () => {
   const events: any[] = [];
   let reads = 0;
   const captain: any = { latitude: 11.519647, longitude: 77.436162, locationAccuracy: 15, locationUpdatedAt: new Date() };
@@ -22,7 +22,7 @@ test('partner location events are minute-limited and stop after delivery', async
   db.$transaction = (fn: any) => fn(db);
   const location = await partnerRiderLocation(db, 'test', 'order');
   assert.equal(location.trackingActive, true);
-  assert.equal(location.refreshIntervalSeconds, 60);
+  assert.equal(location.refreshIntervalSeconds, 10);
   assert.equal(location.location?.latitude, captain.latitude);
   await assert.rejects(partnerRiderLocation(db, 'live', 'order'), /not found/);
   await publishRiderLocation(db, 'rider', 'test');
@@ -30,7 +30,7 @@ test('partner location events are minute-limited and stop after delivery', async
   assert.equal(events.length, 1);
   assert.equal(events[0].type, 'rider_location');
   assert.equal(events[0].payload.location.longitude, captain.longitude);
-  events[0].createdAt = new Date(Date.now() - 61000);
+  events[0].createdAt = new Date(Date.now() - 11000);
   await publishRiderLocation(db, 'rider', 'test');
   assert.equal(events.length, 2);
   captain.locationUpdatedAt = new Date(Date.now() - 180000);

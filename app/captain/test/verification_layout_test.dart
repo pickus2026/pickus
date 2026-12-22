@@ -24,6 +24,8 @@ void main() {
     expect(find.text('50%'), findsOneWidget);
     expect(find.text('2 of 4 documents selected'), findsOneWidget);
     expect(find.text('Selected'), findsNWidgets(2));
+    expect(tester.getCenter(find.text('Verify & Continue')).dx,
+        closeTo(tester.getCenter(find.byType(ElevatedButton)).dx, 1));
     await tester.ensureVisible(find.text('Capture'));
     await tester.tap(find.text('Capture'));
     expect(opened, 3);

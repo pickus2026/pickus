@@ -90,7 +90,7 @@ class CaptainApi {
 
   final locationStatus = ValueNotifier<String?>(null);
   final currentPosition = ValueNotifier<Position?>(null);
-  static const locationRefreshInterval = Duration(minutes: 1);
+  static const locationRefreshInterval = Duration(seconds: 10);
   final availabilityChanges = ValueNotifier<bool?>(null);
   DateTime? _lastLocationAttempt;
   String? _locationSession;
