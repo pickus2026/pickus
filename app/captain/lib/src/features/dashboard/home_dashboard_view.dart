@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/captain_locale.dart';
+import '../../core/captain_api.dart';
 import '../../core/widgets/current_location_card.dart';
 import '../support/support_screen.dart';
 import '../profile/profile_screen.dart' show captainProfilePhoto;
@@ -173,6 +174,28 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                             ),
                           ),
                         _summary(),
+                        if (!widget.demo && widget.online)
+                          ValueListenableBuilder<String?>(
+                            valueListenable: CaptainApi.instance.locationStatus,
+                            builder: (context, status, _) => Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Text(
+                                status ??
+                                    'Checking location for nearby orders…',
+                                style: TextStyle(
+                                  color:
+                                      CaptainApi
+                                              .instance
+                                              .currentPosition
+                                              .value ==
+                                          null
+                                      ? _offlineRed
+                                      : _accentInk,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
                         if (!widget.demo) const CurrentLocationCard(),
                         const SizedBox(height: 16),
                         _earnings(),

@@ -793,7 +793,15 @@ export function captainAdminRoutes(
       db.captainAccount.count(),
     ]);
     res.json({
-      rows: rows.map((c) => ({ ...publicCaptainProfile(c), active: c.active })),
+      rows: rows.map((c) => ({
+        ...publicCaptainProfile(c), active: c.active,
+        locationUpdatedAt: c.locationUpdatedAt,
+        dispatchLocationStatus: c.latitude == null || c.longitude == null || c.locationAccuracy == null
+          ? "missing"
+          : c.locationAccuracy > 200 ? "inaccurate"
+          : !c.locationUpdatedAt || Date.now() - c.locationUpdatedAt.getTime() > maxLocationAgeMs || c.locationUpdatedAt.getTime() > Date.now() + 10000
+            ? "stale" : "ready",
+      })),
       total,
       page,
     });

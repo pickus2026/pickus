@@ -465,6 +465,11 @@ test("one backend shares KYC, orders, support and earnings between captain and a
         200,
       );
     }
+    const arrivals = order.events.filter((event: any) => event.payload?.arrivalStage);
+    assert.deepEqual(arrivals.map((event: any) => [event.type, event.payload.arrivalStage, event.payload.message]), [
+      ["status_updated", "shop", "Rider has reached the shop."],
+      ["status_updated", "customer", "Rider has reached the customer location."],
+    ]);
     assert.equal((await call(`/admin/captains/${captain.id}`, "PATCH", { kycStatus: "rejected" }, true)).status, 400);
     assert.equal(captain.kyc.status, "approved");
     assert.equal((await call(`/admin/captains/${captain.id}`, "PATCH", { kycStatus: "rejected", reason: "Licence image is unreadable" }, true)).status, 200);

@@ -188,7 +188,7 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
 | --- | --- |
 | rider_assigned | Show rider name, phone, vehicle and tracking URL |
 | rider_location | Update the rider marker using data.location |
-| status_updated | Save the newer version; arrival updates may retain the same partner status |
+| status_updated | Save the newer version; for arrival updates, use `data.arrivalStage` (`shop` or `customer`) and `data.message` to show that the rider reached the stop. Arrival updates retain the current partner status. |
 | picked_up | Mark parcel picked up; store data.photoUrl when present |
 | delivered | Mark delivery completed; store data.photoUrl when present |
 | failed | Record reason and notify operations |
@@ -241,6 +241,8 @@ GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may 
 The rider app sends GPS updates approximately once per minute while signed in, online and in the foreground. GPS, connectivity and app lifecycle can delay updates; this is not a guaranteed background tracking service. Arrival/proof actions may refresh GPS sooner.
 
 Each accepted fresh position may queue a signed rider_location event, limited to one event per booking per minute. Its data contains bookingId, externalOrderId, status and the location object shown above. It uses the same signature and ordered delivery rules as other events. Status and location events share the booking version sequence; location events do not change the delivery status.
+
+Riders confirm arrival with **Reached shop** or **Reached customer** in the app. Confirmation requires fresh precise GPS within 200 metres of the corresponding stop. The signed `status_updated` webhook includes `data.arrivalStage: "shop"` and `data.message: "Rider has reached the shop."`, or `data.arrivalStage: "customer"` and `data.message: "Rider has reached the customer location."`. UrPharmacy should display or notify the corresponding message once per event ID. Live GPS updates currently depend on the rider app running with location access; continuous tracking while the app is suspended is not guaranteed.
 
 When no fresh accurate position is available, location is null and locationState is unavailable. After the assignment ends or the order is completed/cancelled/returned, trackingActive is false, location is null and locationState is inactive. Do not keep displaying an old marker as live; show capturedAt and clear or mark stale data. Location is available only for bookings accessible with your environment's API key. The public tracking URL remains a status page.
 

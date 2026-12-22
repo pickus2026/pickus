@@ -95,6 +95,7 @@ class CaptainApi {
   DateTime? _lastLocationAttempt;
   String? _locationSession;
   Future<void>? _locationSync;
+  bool _locationFailed = false;
 
   Future<void> pauseForLocation() async {
     if (token == null || !enabled) return;
@@ -124,6 +125,7 @@ class CaptainApi {
     if (_locationSession != token) {
       _locationSession = token;
       _lastLocationAttempt = null;
+      _locationFailed = false;
       locationStatus.value = null;
       currentPosition.value = null;
     }
@@ -131,19 +133,22 @@ class CaptainApi {
     if (!force &&
         _lastLocationAttempt != null &&
         DateTime.now().difference(_lastLocationAttempt!) <
-            locationRefreshInterval) {
+            (_locationFailed
+                ? const Duration(seconds: 10)
+                : locationRefreshInterval)) {
       return;
     }
     final session = token;
     _lastLocationAttempt = DateTime.now();
     final work = () async {
-      final config = await request('GET', '/captain/dispatch') as Map;
-      if (session != token) return;
-      if (!goingOnline && config['online'] != true) {
-        locationStatus.value = null;
-        return;
-      }
       try {
+        final config = await request('GET', '/captain/dispatch') as Map;
+        if (session != token) return;
+        if (!goingOnline && config['online'] != true) {
+          locationStatus.value = null;
+          _locationFailed = false;
+          return;
+        }
         final position = await readCaptainPosition(
           requestPermission: goingOnline,
         );
@@ -156,14 +161,17 @@ class CaptainApi {
         });
         if (session != token) return;
         currentPosition.value = position;
+        _locationFailed = false;
         locationStatus.value = config['radiusEnabled'] == true
             ? 'Nearby orders: within ${(config['radiusMeters'] as num) / 1000} km of pickup.'
             : 'Location active. Pickup distance filter is off.';
       } catch (error) {
         if (session != token) return;
         currentPosition.value = null;
-        locationStatus.value =
-            'Nearby orders paused. Enable precise GPS and refresh your location.';
+        _locationFailed = true;
+        locationStatus.value = error is CaptainApiException && error.isNetwork
+            ? 'Orders paused: could not sync location. Check your connection. Retrying automatically.'
+            : 'Orders paused: precise GPS is unavailable. Enable precise location and refresh. Retrying automatically.';
         try {
           await request('DELETE', '/captain/location');
         } catch (_) {

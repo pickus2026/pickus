@@ -664,7 +664,9 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                         label: Text(
                           arriving
                               ? 'Confirming arrival...'
-                              : 'Arrived at $target',
+                              : widget.pickup
+                              ? 'Reached shop'
+                              : 'Reached customer',
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),

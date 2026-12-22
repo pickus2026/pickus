@@ -68,8 +68,8 @@ void main() {
       button().style!.backgroundColor!.resolve({}),
       const Color(0xFF18A957),
     );
-    await tester.ensureVisible(find.text('Arrived at Pickup'));
-    await tester.tap(find.text('Arrived at Pickup'));
+    await tester.ensureVisible(find.text('Reached shop'));
+    await tester.tap(find.text('Reached shop'));
     await tester.pumpAndSettle();
     expect(arrived, isTrue);
     latitude = 11.351;

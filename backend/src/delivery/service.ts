@@ -66,15 +66,21 @@ export async function book(db: PrismaClient, environment: Environment, raw: unkn
     }
     const order = await tx.deliveryOrder.create({ data: { environment, externalOrderId: body.externalOrderId, requestHash, quoteId: q.id,
       pickup: body.pickup, dropoff: body.dropoff, trackingToken: randomBytes(32).toString('hex'),
-      assignmentDeadline: new Date(Date.now() + Math.max(30, Math.min(1800, numeric('DELIVERY_ASSIGNMENT_SECONDS', 300))) * 1000) }, include });
+      assignmentDeadline: new Date(Date.now() + Math.max(30, Math.min(1800, numeric('DELIVERY_ASSIGNMENT_SECONDS', 900))) * 1000) }, include });
     return { order, created: true };
   }); } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') { const previous = await existing(db); if (previous) return { order: previous, created: false }; throw new HttpError(409, 'Quote already used'); } throw error;
   }
 }
 async function addEvent(tx: Prisma.TransactionClient, o: Order, type: string, photoId?: string) {
+  const arrival = o.status === 'at_pickup'
+    ? { arrivalStage: 'shop', message: 'Rider has reached the shop.' }
+    : o.status === 'at_delivery'
+      ? { arrivalStage: 'customer', message: 'Rider has reached the customer location.' }
+      : {};
   await tx.deliveryEvent.create({ data: { orderId: o.id, version: o.version, environment: o.environment, type,
     payload: { bookingId: o.id, externalOrderId: o.externalOrderId, status: partnerStatus(o.status), internalStatus: o.status,
+      ...arrival,
       rider: o.captain ?? null, trackingUrl: o.environment === 'test' && o.externalOrderId.startsWith('demo:') ? null : `${publicBase()}/api/delivery/track/${o.trackingToken}`, reason: o.failureReason, photoId: photoId ?? null } } });
 }
 export async function cancel(db: PrismaClient, environment: Environment, id: string, reason: string) {
