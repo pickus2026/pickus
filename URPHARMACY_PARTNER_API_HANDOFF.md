@@ -90,7 +90,7 @@ HTTP 201 returns a response in this shape (all amounts and distances shown are i
 }
 ```
 
-Amounts are integer paise: 5000 paise means INR 50.00. Quotes expire after 10 minutes. The test environment uses an estimate; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.
+Amounts are integer paise: 5000 paise means INR 50.00. Quotes expire after 5 hours. Use the returned expiresAt timestamp as the booking deadline. The test environment uses an estimate; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.
 
 ### Create the delivery
 

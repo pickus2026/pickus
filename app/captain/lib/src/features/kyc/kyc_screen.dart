@@ -139,8 +139,9 @@ class _KycScreenState extends State<KycScreen> {
       await pickSide(false);
       if (mounted &&
           _files.containsKey(index) &&
-          !_backFiles.containsKey(index))
+          !_backFiles.containsKey(index)) {
         await pickSide(true);
+      }
     } else if (!_backFiles.containsKey(index)) {
       await pickSide(true);
     } else {

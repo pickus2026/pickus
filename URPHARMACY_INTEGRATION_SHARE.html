@@ -11,7 +11,7 @@ Accept: application/json</code></pre><p>Use HTTPS and keep credentials on your b
     "longitude": 77.731,
     "plusCode": "7J3V8P2J+2C"
   }
-}</code></pre><p>HTTP 201 returns quoteId, fare.amountPaise, distanceMeters, estimated times, expiresAt and pricingVersion. Amounts are integer paise: 5000 paise means INR 50.00. Quotes expire after 10 minutes. The test environment uses an estimate; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.</p><h3>Create the delivery</h3><p>POST /orders</p><pre><code>{
+}</code></pre><p>HTTP 201 returns quoteId, fare.amountPaise, distanceMeters, estimated times, expiresAt and pricingVersion. Amounts are integer paise: 5000 paise means INR 50.00. Quotes expire after 5 hours. Use the returned expiresAt timestamp as the booking deadline. The test environment uses an estimate; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.</p><h3>Create the delivery</h3><p>POST /orders</p><pre><code>{
   "quoteId": "&lt;QUOTE_UUID&gt;",
   "externalOrderId": "UR-ORDER-12345",
   "paymentMode": "PREPAID",

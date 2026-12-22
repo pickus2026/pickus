@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'field_validation.dart';
 import 'proof_camera.dart';
 import 'media_access.dart';
 import 'package:flutter/services.dart';
@@ -708,6 +709,12 @@ class _ModuleScreenState extends State<ModuleScreen> {
       _button(
         'Continue',
         () => runApi(() async {
+          final errors = [
+            FieldValidation.text(name.text, 'your full name', min: 2),
+            FieldValidation.email(email.text),
+            FieldValidation.text(city.text, 'your city'),
+          ].whereType<String>();
+          if (errors.isNotEmpty) throw CaptainApiException(errors.first);
           await api.request('PATCH', '/captain/me', {
             'name': name.text,
             'email': email.text,
@@ -1519,7 +1526,11 @@ class _ModuleScreenState extends State<ModuleScreen> {
     TextInputType? type,
   ]) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
-    child: TextField(
+    child: TextFormField(
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      validator: (value) => label == 'Email'
+          ? FieldValidation.email(value)
+          : FieldValidation.text(value, label, min: label == 'Full name' ? 2 : 1),
       controller: controller,
       keyboardType: type,
       decoration: InputDecoration(

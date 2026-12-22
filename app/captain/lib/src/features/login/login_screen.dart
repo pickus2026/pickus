@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -81,8 +82,11 @@ class _LoginScreenState extends State<LoginScreen> {
     if (value == null || value.isEmpty) {
       return context.tr('Enter your password.');
     }
-    if (value.length > 128 || (_settingUp && value.length < 8)) {
-      return context.tr('Use 8–128 characters for your password.');
+    if (value.length > 128 ||
+        (_settingUp && (value.length < 8 || utf8.encode(value).length > 72))) {
+      return context.tr(_settingUp
+          ? 'Use at least 8 characters and at most 72 UTF-8 bytes.'
+          : 'Use at most 128 characters for your password.');
     }
     return null;
   }
@@ -116,6 +120,7 @@ class _LoginScreenState extends State<LoginScreen> {
         onDisposeAction: AutofillContextAction.cancel,
         child: Form(
           key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             children: [
               TextFormField(

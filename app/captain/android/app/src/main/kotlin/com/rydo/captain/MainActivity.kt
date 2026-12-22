@@ -15,6 +15,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val riderOverlay by lazy { RiderOverlay(applicationContext) }
     private var orderTone: ToneGenerator? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,6 +30,32 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rydo.captain/overlay")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(riderOverlay.enabled() && riderOverlay.allowed())
+                    "offer" -> {
+                        riderOverlay.alert(call.argument<String>("id"), call.argument<Int>("duration") ?: 0)
+                        result.success(null)
+                    }
+                    "setEnabled" -> {
+                        val enabled = call.arguments == true
+                        riderOverlay.setEnabled(enabled)
+                        if (enabled && !riderOverlay.allowed()) {
+                            try {
+                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")))
+                            } catch (_: Exception) {
+                                riderOverlay.setEnabled(false)
+                                result.error("OVERLAY_SETTINGS", "Could not open overlay permission settings.", null)
+                                return@setMethodCallHandler
+                            }
+                        }
+                        result.success(riderOverlay.enabled() && riderOverlay.allowed())
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rydo.captain/order_alert")
             .setMethodCallHandler { call, result ->
                 if (call.method == "stop") {
@@ -101,10 +128,21 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        riderOverlay.hide()
         stopOrderAlert()
         orderTone?.release()
         orderTone = null
         super.onDestroy()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        riderOverlay.hide()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing && !isChangingConfigurations) riderOverlay.show()
     }
 
     private fun stopOrderAlert() {

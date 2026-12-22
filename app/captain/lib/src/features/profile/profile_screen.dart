@@ -1,3 +1,4 @@
+import '../../core/field_validation.dart';
 import 'package:captain/src/core/widgets/bike_loader.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -20,7 +21,6 @@ const _ink = Color(0xFF101828);
 const _muted = Color(0xFF667085);
 const _light = Color(0xFFE5F6FA);
 const _border = Color(0xFFDCE5EB);
-final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.bottomClearance = 0});
@@ -97,11 +97,11 @@ class ProfileScreenState extends State<ProfileScreen> {
 
   String? _validation(String key) {
     final value = _text(key);
-    if (key == 'name' && value.length < 2) return 'Enter your full name.';
-    if (key == 'city' && value.isEmpty) return 'Enter your city.';
-    if (key == 'email' && value.isNotEmpty && !_emailPattern.hasMatch(value)) {
-      return 'Enter a valid email address.';
+    if (key == 'name') {
+      return FieldValidation.text(value, 'your full name', min: 2);
     }
+    if (key == 'city') return FieldValidation.text(value, 'your city');
+    if (key == 'email') return FieldValidation.email(value, optional: true);
     return null;
   }
 
@@ -673,7 +673,9 @@ class ProfileScreenState extends State<ProfileScreen> {
     textCapitalization: keyboard == TextInputType.emailAddress
         ? TextCapitalization.none
         : TextCapitalization.words,
-    inputFormatters: [LengthLimitingTextInputFormatter(120)],
+    inputFormatters: [
+      LengthLimitingTextInputFormatter(key == 'email' ? 254 : 120),
+    ],
     onChanged: (_) => setState(() => _actionError = null),
     decoration: _input(label, icon).copyWith(
       errorText: _text(key) == _saved(key) || _validation(key) == null

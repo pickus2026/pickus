@@ -1,3 +1,4 @@
+import '../../core/field_validation.dart';
 import 'package:flutter/material.dart';
 import '../../core/captain_api.dart';
 import '../../core/module_screen.dart';
@@ -55,6 +56,7 @@ class _VehicleScreenState extends State<VehicleScreen> {
             const WelcomeTitle('Vehicle Management'),
             Form(
               key: _form,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 children: [
                   TextFormField(
@@ -63,9 +65,11 @@ class _VehicleScreenState extends State<VehicleScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Registration number',
                     ),
-                    validator: (value) => (value?.trim().isNotEmpty ?? false)
-                        ? null
-                        : 'Enter your vehicle registration',
+                    validator: (value) => FieldValidation.text(
+                      value,
+                      'your vehicle registration',
+                      max: 30,
+                    ),
                   ),
                   const SizedBox(height: 20),
                   TextFormField(
@@ -74,13 +78,16 @@ class _VehicleScreenState extends State<VehicleScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Vehicle model',
                     ),
-                    validator: (value) => (value?.trim().isNotEmpty ?? false)
-                        ? null
-                        : 'Enter your vehicle model',
+                    validator: (value) =>
+                        FieldValidation.text(value, 'your vehicle model'),
                   ),
                   const SizedBox(height: 20),
                   DropdownButtonFormField<String>(
                     initialValue: _type,
+                    validator: (value) =>
+                        ['Bike', 'Scooter', 'Bicycle', 'Car'].contains(value)
+                        ? null
+                        : 'Select a vehicle type.',
                     decoration: const InputDecoration(
                       labelText: 'Vehicle type',
                     ),

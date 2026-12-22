@@ -35,7 +35,7 @@ export async function createQuote(db: PrismaClient, environment: Environment, ra
     : await db.deliveryPricing.findUnique({ where: { environment } });
   if (!pricing) throw new HttpError(503, `Configure ${environment} delivery pricing in the admin panel`);
   const route = await priceRoute(environment, body.pickup, body.dropoff, pricing);
-  const q = await db.deliveryQuote.create({ data: { ...body, ...route, environment, expiresAt: new Date(Date.now() + 600000) } });
+  const q = await db.deliveryQuote.create({ data: { ...body, ...route, environment, expiresAt: new Date(Date.now() + 5 * 60 * 60 * 1000) } });
   return { quoteId: q.id, environment, fare: { amountPaise: q.farePaise, currency: 'INR', taxIncluded: true },
     riderEarningsPaise: q.captainFeePaise, incentivePaise: q.incentivePaise, distanceMeters: q.distanceMeters,
     distanceSource: q.distanceSource, pickupEtaMinutes: q.pickupEtaMinutes, deliveryEtaMinutes: q.pickupEtaMinutes + Math.ceil(q.durationSeconds / 60),

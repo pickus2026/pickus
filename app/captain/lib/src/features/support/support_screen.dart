@@ -1,3 +1,4 @@
+import '../../core/field_validation.dart';
 import 'package:captain/src/core/widgets/bike_loader.dart';
 import 'dart:math';
 
@@ -1019,6 +1020,7 @@ class _TicketFormState extends State<_TicketForm> {
               constraints: const BoxConstraints(maxWidth: 550),
               child: Form(
                 key: _key,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: ListView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
@@ -1120,6 +1122,13 @@ class _TicketFormState extends State<_TicketForm> {
                               TextFormField(
                                 enabled: !_sending,
                                 controller: _relatedOrder,
+                                validator: (value) => FieldValidation.text(
+                                  value,
+                                  'order ID',
+                                  max: 100,
+                                  optional: true,
+                                ),
+                                maxLength: 100,
                                 onChanged: (_) {
                                   if (_orderError != null) {
                                     setState(() => _orderError = null);
@@ -1188,7 +1197,12 @@ class _TicketFormState extends State<_TicketForm> {
                           TextFormField(
                             enabled: !_sending,
                             controller: _message,
-                            validator: pinnedOrder == null ? mandatory : null,
+                            validator: (value) => FieldValidation.text(
+                              value,
+                              'issue details',
+                              max: pinnedOrder == null ? 2000 : 1900,
+                              optional: pinnedOrder != null,
+                            ),
                             maxLength: pinnedOrder == null ? 2000 : 1900,
                             minLines: 4,
                             maxLines: 8,

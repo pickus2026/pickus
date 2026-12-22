@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import '../../core/captain_api.dart';
 import '../../core/captain_locale.dart';
 import '../../core/push_notifications.dart';
@@ -11,7 +12,12 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
+  static const _overlay = MethodChannel('com.rydo.captain/overlay');
+  bool floatingLogo = false;
+  bool get _supportsOverlay =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final api = CaptainApi.instance;
   bool notifications = true;
   bool busy = false;
@@ -20,7 +26,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadOverlay();
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadOverlay();
+  }
+
+  Future<void> _loadOverlay() async {
+    if (!_supportsOverlay) return;
+    try {
+      final enabled = await _overlay.invokeMethod<bool>('status') ?? false;
+      if (mounted) setState(() => floatingLogo = enabled);
+    } on PlatformException {
+      // The rest of settings remains available when the platform denies access.
+    } on MissingPluginException {
+      // Widget tests and older native builds do not register this channel.
+    }
+  }
+
+  Future<void> _setOverlay(bool value) async {
+    try {
+      final enabled =
+          await _overlay.invokeMethod<bool>('setEnabled', value) ?? false;
+      if (mounted) setState(() => floatingLogo = enabled);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => error =
+              'Could not change floating logo. Check display over other apps permission.',
+        );
+      }
+    }
   }
 
   Future<void> _load() async {
@@ -119,6 +165,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
     try {
       await api.deleteAccount();
+      if (_supportsOverlay) await _setOverlay(false);
       if (mounted) {
         Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
       }
@@ -137,6 +184,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         await api.request('POST', '/auth/logout');
       }
       await api.clearSession();
+      if (_supportsOverlay) await _setOverlay(false);
       if (mounted) {
         Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
       }
@@ -274,6 +322,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: 'For a test notification to this phone',
                     onTap: _copyDeviceToken,
                   ),
+                  if (_supportsOverlay)
+                    _tile(
+                      'Floating rider logo',
+                      Icons.picture_in_picture_alt,
+                      subtitle:
+                          'Show a shortcut over other apps. Tap to return; long press to hide.',
+                      trailing: Switch(
+                        value: floatingLogo,
+                        onChanged: busy ? null : _setOverlay,
+                      ),
+                    ),
                   _tile(
                     'Navigation',
                     Icons.map_outlined,

@@ -1,3 +1,4 @@
+import '../../core/field_validation.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -83,6 +84,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       AutofillGroup(
         child: Form(
           key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             children: [
               TextFormField(
@@ -91,9 +93,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 autofillHints: const [AutofillHints.name],
                 textInputAction: TextInputAction.next,
                 decoration: welcomeInput(context, 'Enter your name', 'Name'),
-                validator: (value) => (value?.trim().length ?? 0) >= 2
-                    ? null
-                    : context.tr('Enter your full name'),
+                validator: (value) =>
+                    FieldValidation.text(value, 'your full name', min: 2),
               ),
               const SizedBox(height: 24),
               TextFormField(
@@ -107,12 +108,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   'Enter your email',
                   'user@email.com',
                 ),
-                validator: (value) =>
-                    RegExp(
-                      r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                    ).hasMatch(value?.trim() ?? '')
-                    ? null
-                    : context.tr('Enter a valid email address'),
+                validator: FieldValidation.email,
               ),
               const SizedBox(height: 24),
               TextFormField(
@@ -197,9 +193,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   controller: _otherCity,
                   enabled: !_saving,
                   decoration: welcomeInput(context, 'Enter your city', 'City'),
-                  validator: (value) => (value?.trim().length ?? 0) >= 2
-                      ? null
-                      : context.tr('Enter your city'),
+                  validator: (value) =>
+                      FieldValidation.text(value, 'your city', min: 2),
                 ),
               ],
               if (_error != null)

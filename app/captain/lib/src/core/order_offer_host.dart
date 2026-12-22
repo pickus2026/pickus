@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'captain_api.dart';
 import 'order_alert.dart';
@@ -28,6 +30,32 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   String? offerSession;
   final minimizedOrders = <String>{};
   String? soundingOffer;
+  static const _overlay = MethodChannel('com.rydo.captain/overlay');
+  String? _backgroundOffer;
+  Future<bool> _overlayEnabled() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _overlay.invokeMethod<bool>('status') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _notifyOverlay(Map<String, dynamic>? next) async {
+    final id = next?['id'] as String?;
+    if (id == _backgroundOffer) return;
+    _backgroundOffer = id;
+    final expiry = DateTime.tryParse('${next?['expiresAt']}');
+    try {
+      await _overlay.invokeMethod<void>('offer', {
+        'id': id,
+        'duration': expiry == null
+            ? 0
+            : expiry.difference(DateTime.now()).inMilliseconds.clamp(0, 30000),
+      });
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +67,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     foreground = state == AppLifecycleState.resumed;
     if (foreground) {
+      _backgroundOffer = null;
       unawaited(poll(refreshLocation: true));
     } else {
       silence();
@@ -54,12 +83,15 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   }
 
   Future<void> poll({bool refreshLocation = false}) async {
-    if (!mounted || polling || accepting || !foreground) return;
+    if (!mounted || polling || accepting) return;
+    if (!foreground && !await _overlayEnabled()) return;
+    if (!mounted || polling) return;
     if (offerSession != api.token) {
       offerSession = api.token;
       minimizedOrders.clear();
     }
     if (!api.enabled || api.token == null) {
+      await _notifyOverlay(null);
       silence();
       if (offer != null) setState(() => offer = null);
       return;
@@ -67,7 +99,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
     polling = true;
     final session = api.token;
     try {
-      await api.syncDispatchLocation(force: refreshLocation);
+      if (foreground) await api.syncDispatchLocation(force: refreshLocation);
       final orders = await api.loadAvailableOrders();
       if (!mounted || accepting || session != api.token) return;
       final valid = orders.where(
@@ -79,6 +111,10 @@ class _OrderOfferHostState extends State<OrderOfferHost>
       final next = valid
           .where((o) => !minimizedOrders.contains(o['id']))
           .firstOrNull;
+      if (!foreground) {
+        await _notifyOverlay(next);
+        return;
+      }
       setState(() {
         if (offer?['id'] != next?['id']) {
           error = null;
@@ -97,6 +133,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
         );
       }
     } catch (_) {
+      await _notifyOverlay(null);
       // Do not leave a stale, unverified offer actionable after a network failure.
       silence();
       if (mounted) setState(() => offer = null);
