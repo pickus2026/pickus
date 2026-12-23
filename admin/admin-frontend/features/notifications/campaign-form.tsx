@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
-import { Bell, ImagePlus, X } from "lucide-react";
+import { ImagePlus, X } from "lucide-react";
 import { API_BASE, api, type Admin } from "../../lib/api";
 import { ErrorMessage } from "../../components/shell";
 export type Media = {
@@ -40,21 +40,6 @@ export type Campaign = {
   approvedBy: string | null;
   scheduledAt: string | null;
 };
-const categories = [
-  "GENERAL",
-  "INCENTIVES",
-  "EARNINGS",
-  "PAYMENT",
-  "KYC",
-  "DOCUMENT_EXPIRY",
-  "TRAINING",
-  "SAFETY",
-  "APP_UPDATE",
-  "MAINTENANCE",
-  "SERVICE_ZONE",
-  "PROMOTIONAL",
-  "OPERATIONAL",
-];
 const destinations = [
   "HOME",
   "EARNINGS",
@@ -70,26 +55,12 @@ const destinations = [
   "EXTERNAL",
 ];
 type Fields = {
-  name: string;
   title: string;
   description: string;
-  application: string;
-  category: string;
-  city: string;
-  zone: string;
-  availability: string;
-  kycStatus: string;
   destination: string;
   externalUrl: string;
-  expiry: string;
-  priority: string;
 };
 const label = (s: string) => s.toLowerCase().replaceAll("_", " ");
-function istInput(value: string) {
-  return new Date(new Date(value).getTime() + 330 * 60000)
-    .toISOString()
-    .slice(0, 16);
-}
 export function CampaignForm({
   campaign,
   onSaved,
@@ -102,8 +73,6 @@ export function CampaignForm({
     [media, setMedia] = useState<Media | null>(campaign?.media ?? null),
     [uploadProgress, setUploadProgress] = useState<number | null>(null),
     [uploadError, setUploadError] = useState(""),
-    [platform, setPlatform] = useState("Android"),
-    [expanded, setExpanded] = useState(true),
     [showLibrary, setShowLibrary] = useState(false);
   const me = useQuery<Admin>({ queryKey: ["me"] });
   const {
@@ -113,43 +82,13 @@ export function CampaignForm({
     formState: { errors },
   } = useForm<Fields>({
     defaultValues: {
-      name: campaign?.name ?? "",
       title: campaign?.title ?? "",
       description: campaign?.description ?? "",
-      category: campaign?.category ?? "GENERAL",
-      application: campaign?.application ?? "CAPTAIN",
-      city: campaign?.audience.city ?? "",
-      zone: campaign?.audience.zone ?? "",
-      availability: campaign?.audience.availability ?? "",
-      kycStatus: campaign?.audience.kycStatus ?? "",
       destination: campaign?.destination ?? "HOME",
       externalUrl: campaign?.externalUrl ?? "",
-      priority: campaign?.priority ?? "NORMAL",
-      expiry: istInput(
-        campaign?.expiresAt ??
-          new Date(Date.now() + 7 * 86400_000).toISOString(),
-      ),
     },
   });
   const values = watch();
-  const audience = {
-    ...(values.city ? { city: values.city } : {}),
-    ...(values.zone ? { zone: values.zone } : {}),
-    ...(values.availability ? { availability: values.availability } : {}),
-    ...(values.kycStatus ? { kycStatus: values.kycStatus } : {}),
-  };
-  const preview = useQuery({
-    queryKey: ["audience", values.application, audience],
-    queryFn: () =>
-      api<{ recipients: number; devices: number }>(
-        "/admin/notifications/preview-audience",
-        {
-          method: "POST",
-          body: JSON.stringify({ application: values.application, audience }),
-        },
-      ),
-    enabled: me.data?.permissions.includes("notifications.create"),
-  });
   const library = useQuery({
     queryKey: ["media"],
     queryFn: () => api<Media[]>("/admin/media"),
@@ -210,52 +149,31 @@ export function CampaignForm({
   }
   return (
     <form
-      className="two-col"
+      className="stack"
       onSubmit={handleSubmit((v) => {
-        const expiry = new Date(`${v.expiry}:00+05:30`);
-        if (!Number.isFinite(expiry.getTime())) return;
+        const savedExpiry = campaign && new Date(campaign.expiresAt).getTime() > Date.now() && new Date(campaign.expiresAt).getTime() < Date.now() + 30 * 86400_000
+          ? campaign.expiresAt
+          : null;
         save.mutate({
-          name: v.name,
+          name: campaign?.name ?? `${v.title.trim()} notification`,
           title: v.title,
           description: v.description,
-          category: v.category,
-          application: v.application,
-          audience,
+          category: campaign?.category ?? "GENERAL",
+          application: campaign?.application ?? "CAPTAIN",
+          audience: campaign?.audience ?? {},
           destination: v.destination,
           externalUrl: v.destination === "EXTERNAL" ? v.externalUrl : null,
-          priority: v.priority,
+          priority: campaign?.priority ?? "NORMAL",
           mediaId: media?.id ?? null,
-          expiresAt: expiry.toISOString(),
+          expiresAt: savedExpiry ?? new Date(Date.now() + 7 * 86400_000).toISOString(),
         });
       })}
     >
       <div className="stack">
         <section className="card stack">
-          <h2>Campaign content</h2>
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={() => {
-              const section = document.getElementById("notification-image");
-              section?.scrollIntoView({ behavior: "smooth", block: "start" });
-              section?.focus({ preventScroll: true });
-            }}
-          >
-            <ImagePlus size={20} />
-            {media ? "Change notification image" : "Add notification image"}
-          </button>
+          <h2>Notification</h2>
           <label>
-            Internal campaign name
-            <input
-              {...register("name", {
-                required: true,
-                minLength: 2,
-                maxLength: 100,
-              })}
-            />
-          </label>
-          <label>
-            Notification title
+            Title
             <input
               maxLength={100}
               {...register("title", { required: true, maxLength: 100 })}
@@ -275,32 +193,9 @@ export function CampaignForm({
               }}
             />
           </label>
-          <div className="two-col">
-            <label>
-              Category
-              <select {...register("category")}>
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {label(c)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Priority
-              <select {...register("priority")}>
-                <option>NORMAL</option>
-                <option>HIGH</option>
-              </select>
-            </label>
-          </div>
-          <div className="notice">
-            Use general announcements only. Do not include prescriptions,
-            addresses or identity information in lock-screen content.
-          </div>
         </section>
-        <section className="card stack" id="notification-image" tabIndex={-1}>
-          <h2>Notification image</h2>
+        <section className="card stack">
+          <h2>Image</h2>
           {media ? (
             <div className="stack">
               <img
@@ -412,52 +307,9 @@ export function CampaignForm({
           )}
         </section>
         <section className="card stack">
-          <h2>Audience & destination</h2>
+          <h2>Navigation path</h2>
           <label>
-            Target application
-            <select {...register("application")}>
-              <option value="CAPTAIN">Rider app</option>
-              <option value="MEDICAL">Medical shop app</option>
-            </select>
-          </label>
-          <div className="two-col">
-            <label>
-              City
-              <input placeholder="All cities" {...register("city")} />
-            </label>
-            <label>
-              Zone
-              <input placeholder="All zones" {...register("zone")} />
-            </label>
-            <label>
-              Availability
-              <select {...register("availability")}>
-                <option value="">All statuses</option>
-                {["ONLINE", "OFFLINE", "BUSY"].map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              KYC status
-              <select {...register("kycStatus")}>
-                <option value="">All KYC statuses</option>
-                {[
-                  "NOT_SUBMITTED",
-                  "PENDING",
-                  "UNDER_REVIEW",
-                  "RESUBMISSION_REQUIRED",
-                  "APPROVED",
-                  "REJECTED",
-                  "EXPIRED",
-                ].map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label>
-            Open app screen
+            Open when tapped
             <select {...register("destination")}>
               {destinations.map((d) => (
                 <option key={d} value={d}>
@@ -475,13 +327,6 @@ export function CampaignForm({
               />
             </label>
           )}
-          <label>
-            Expiry (Asia/Kolkata)
-            <input
-              type="datetime-local"
-              {...register("expiry", { required: true })}
-            />
-          </label>
         </section>
         <ErrorMessage error={save.error} />
         {Object.keys(errors).length > 0 && (
@@ -494,98 +339,6 @@ export function CampaignForm({
           {save.isPending ? "Saving…" : "Save draft"}
         </button>
       </div>
-      <aside
-        className="stack"
-        style={{ alignContent: "start", position: "sticky", top: 100 }}
-      >
-        <section className="card stack">
-          <h2>Live notification preview</h2>
-          <div className="row">
-            {["Android", "iOS", "In-app"].map((p) => (
-              <button
-                type="button"
-                key={p}
-                className={`btn ${platform === p ? "" : "secondary"}`}
-                onClick={() => setPlatform(p)}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-          <div
-            style={{
-              background: "#eef3f7",
-              padding: 18,
-              borderRadius: 24,
-              border: "6px solid #243746",
-              minHeight: 290,
-            }}
-          >
-            <p style={{ textAlign: "center", fontSize: 11, color: "#516777" }}>
-              9:41 · {platform}
-            </p>
-            <article className="card" style={{ padding: 15 }}>
-              <div
-                className="row"
-                style={{ color: "#024386", fontSize: 12, marginBottom: 12 }}
-              >
-                <Bell size={15} />
-                Pickus · now
-              </div>
-              <strong style={{ overflowWrap: "anywhere" }}>
-                {values.title || "Your notification title"}
-              </strong>
-              <p
-                style={{ fontSize: 13, marginTop: 6, overflowWrap: "anywhere" }}
-              >
-                {values.description || "Your announcement will appear here."}
-              </p>
-              {expanded && media && (
-                <img
-                  src={media.url}
-                  alt="Expanded notification"
-                  style={{
-                    width: "100%",
-                    aspectRatio: 2,
-                    objectFit: "cover",
-                    borderRadius: 8,
-                  }}
-                />
-              )}
-              <small className="muted">
-                Opens: {label(values.destination)}
-              </small>
-            </article>
-          </div>
-          <label className="permission">
-            <input
-              type="checkbox"
-              checked={expanded}
-              onChange={(e) => setExpanded(e.target.checked)}
-            />
-            Expanded preview
-          </label>
-          <p className="muted" style={{ fontSize: 12 }}>
-            Illustrative preview. Device appearance varies. iOS images require a
-            Notification Service Extension.
-          </p>
-        </section>
-        <section className="card stack">
-          <h2>Audience estimate</h2>
-          <ErrorMessage error={preview.error} />
-          <strong style={{ fontSize: 32 }}>
-            {preview.isPending
-              ? "…"
-              : (preview.data?.recipients ?? "Unavailable")}
-          </strong>
-          <span className="muted">
-            eligible accounts · {preview.data?.devices ?? 0} active devices
-          </span>
-          <div className="notice">
-            Only connected accounts that opted in are included.
-          </div>
-        </section>
-      </aside>
     </form>
   );
 }
