@@ -135,8 +135,6 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         riderOverlay.hide()
         stopOrderAlert()
-        orderTone?.release()
-        orderTone = null
         super.onDestroy()
     }
 
