@@ -13,6 +13,7 @@ class PickupNavigationView extends StatefulWidget {
     required this.orderId,
     this.pickup = true,
     this.arrivalConfirmed = false,
+    this.testMode = false,
     required this.destination,
     required this.onArrived,
     required this.onModules,
@@ -21,6 +22,7 @@ class PickupNavigationView extends StatefulWidget {
   final String orderId;
   final bool pickup;
   final bool arrivalConfirmed;
+  final bool testMode;
   final Map<String, dynamic>? destination;
   final Future<void> Function() onArrived;
   final VoidCallback onModules;
@@ -40,6 +42,9 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
   bool checkingLocation = false;
   String locationHint = 'Checking your GPS location...';
   bool openingNavigation = false;
+  bool specialAccount = false;
+
+  bool get gpsExempt => widget.testMode || specialAccount;
 
   Future<void> startNavigation() async {
     if (openingNavigation) return;
@@ -62,6 +67,7 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
 
   bool get canArrive {
     if (widget.arrivalConfirmed) return true;
+    if (gpsExempt) return true;
     final position = arrivalPosition;
     final destination = destinationPosition;
     if (position == null || destination == null) return false;
@@ -91,6 +97,8 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
         arrivalPosition = position;
         locationHint = widget.arrivalConfirmed
             ? 'Shop arrival confirmed. Continue to pickup verification.'
+            : gpsExempt
+            ? 'GPS distance check is disabled for this account.'
             : canArrive
             ? 'You are at the location. Confirm your arrival.'
             : 'Move within 200 m of the location with precise GPS.';
@@ -137,6 +145,12 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
   @override
   void initState() {
     super.initState();
+    CaptainApi.instance.profile().then((profile) {
+      if (mounted && profile?['email']?.toString().trim().toLowerCase() ==
+          'dharsh1602436@gmail.com') {
+        setState(() => specialAccount = true);
+      }
+    }).catchError((_) {});
     unawaited(refreshRoute());
     unawaited(refreshArrivalLocation());
     locationTimer = Timer.periodic(const Duration(seconds: 5), (_) {

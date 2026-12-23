@@ -402,8 +402,7 @@ class ProfileScreenState extends State<ProfileScreen> {
       child: Scaffold(
         backgroundColor: _background,
         body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 550),
+          child: SizedBox.expand(
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -437,83 +436,101 @@ class ProfileScreenState extends State<ProfileScreen> {
                 ),
                 SafeArea(
                   bottom: widget.bottomClearance == 0,
-                  child: ListView(
+                  child: CustomScrollView(
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
-                      10,
-                      8,
-                      10,
-                      16 + widget.bottomClearance,
-                    ),
-                    children: [
-                      Row(
-                        children: [
-                          if (namedRoute && Navigator.canPop(context))
-                            const BackButton(color: Colors.white),
-                          const Expanded(
-                            child: CaptainText(
-                              'My Profile',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      if (_loading)
-                        const _ProfileSkeleton()
-                      else ...[
-                        Stack(
-                          children: [
-                            _avatar(),
-                            if (MediaQuery.sizeOf(context).width > 380)
-                              const Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: ExcludeSemantics(
-                                  child: TickerMode(
-                                    enabled: false,
-                                    child: BikeLoader(size: 72, color: _brand),
-                                  ),
-                                ),
-                              ),
-                          ],
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          12,
+                          16,
+                          16 + widget.bottomClearance,
                         ),
-                        const SizedBox(height: 12),
-                        if (_expired || _loadError != null)
-                          _errorPanel(
-                            _expired
-                                ? CaptainErrorKind.sessionExpired
-                                : _errorKind(_loadError!),
-                          )
-                        else if (_profile == null)
-                          _card(
-                            Padding(
-                              padding: const EdgeInsets.all(18),
-                              child: Column(
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Stack(
+                                alignment: Alignment.center,
                                 children: [
-                                  const CaptainText(
-                                    'Sign in to view and edit your profile.',
-                                    textAlign: TextAlign.center,
+                                  const Center(
+                                    child: CaptainText(
+                                      'My Profile',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 26,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
                                   ),
-                                  const SizedBox(height: 8),
-                                  FilledButton(
-                                    onPressed: _signIn,
-                                    child: const CaptainText('Sign In'),
-                                  ),
+                                  if (namedRoute && Navigator.canPop(context))
+                                    const Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: BackButton(color: Colors.white),
+                                    ),
                                 ],
                               ),
-                            ),
-                          )
-                        else
-                          _form(),
-                        const SizedBox(height: 16),
-                        _links(),
-                      ],
+                              const SizedBox(height: 2),
+                              if (_loading)
+                                const _ProfileSkeleton()
+                              else ...[
+                                Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    _avatar(),
+                                    if (MediaQuery.sizeOf(context).width > 380)
+                                      const Positioned(
+                                        right: 0,
+                                        bottom: 0,
+                                        child: ExcludeSemantics(
+                                          child: TickerMode(
+                                            enabled: false,
+                                            child: BikeLoader(
+                                              size: 72,
+                                              color: _brand,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 20),
+                                if (_expired || _loadError != null)
+                                  _errorPanel(
+                                    _expired
+                                        ? CaptainErrorKind.sessionExpired
+                                        : _errorKind(_loadError!),
+                                  )
+                                else if (_profile == null)
+                                  _card(
+                                    Padding(
+                                      padding: const EdgeInsets.all(18),
+                                      child: Column(
+                                        children: [
+                                          const CaptainText(
+                                            'Sign in to view and edit your profile.',
+                                            textAlign: TextAlign.center,
+                                          ),
+                                          const SizedBox(height: 8),
+                                          FilledButton(
+                                            onPressed: _signIn,
+                                            child: const CaptainText('Sign In'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  _form(),
+                                const SizedBox(height: 24),
+                                _links(),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -535,7 +552,7 @@ class ProfileScreenState extends State<ProfileScreen> {
           alignment: AlignmentDirectional.bottomEnd,
           children: [
             Container(
-              padding: const EdgeInsets.all(4),
+              padding: const EdgeInsets.all(5),
               decoration: const BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,
@@ -548,11 +565,11 @@ class ProfileScreenState extends State<ProfileScreen> {
                 ],
               ),
               child: CircleAvatar(
-                radius: 40,
+                radius: 52,
                 backgroundColor: const Color(0xFFC1EFF7),
                 foregroundImage: photo,
                 onForegroundImageError: photo == null ? null : (_, _) {},
-                child: const Icon(Icons.person_rounded, size: 58, color: _navy),
+                child: const Icon(Icons.person_rounded, size: 72, color: _navy),
               ),
             ),
             IconButton.filled(
@@ -574,21 +591,21 @@ class ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 9),
         Text(
           hasName ? _saved('name') : context.tr('Rider Profile'),
           textAlign: TextAlign.center,
           style: const TextStyle(
             color: _ink,
-            fontSize: 23,
+            fontSize: 27,
             fontWeight: FontWeight.w800,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         const CaptainText(
           'Update your personal information.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: _muted),
+          style: TextStyle(color: _muted, fontSize: 15),
         ),
       ],
     );
@@ -596,21 +613,21 @@ class ProfileScreenState extends State<ProfileScreen> {
 
   Widget _form() => _card(
     Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _field('name', 'Full name', Icons.person_outline_rounded),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           _field(
             'email',
             'Email',
             Icons.mail_outline_rounded,
             keyboard: TextInputType.emailAddress,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           _field('city', 'City', Icons.location_on_outlined),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           TextFormField(
             initialValue: _saved('phone'),
             readOnly: true,
@@ -649,7 +666,7 @@ class ProfileScreenState extends State<ProfileScreen> {
             style: FilledButton.styleFrom(
               backgroundColor: _brand,
               foregroundColor: Colors.white,
-              minimumSize: const Size(0, 50),
+              minimumSize: const Size(0, 56),
             ),
             icon: _saving
                 ? const SizedBox.square(dimension: 18, child: BikeLoader())
@@ -701,7 +718,7 @@ class ProfileScreenState extends State<ProfileScreen> {
     suffixIcon: locked ? const Icon(Icons.lock_outline, color: _muted) : null,
     filled: true,
     fillColor: const Color(0xFFFCFDFF),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),

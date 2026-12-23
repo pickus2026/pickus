@@ -594,6 +594,7 @@ class _ModuleScreenState extends State<ModuleScreen> {
         orderId: '${activeOrder?['id'] ?? ''}',
         pickup: pickup,
         arrivalConfirmed: pickup && activeOrder?['status'] == 'at_pickup',
+        testMode: activeOrder?['environment'] == 'test',
         destination:
             activeOrder?[pickup ? 'store' : 'customer']
                 as Map<String, dynamic>?,

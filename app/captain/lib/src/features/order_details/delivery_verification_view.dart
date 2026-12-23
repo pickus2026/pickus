@@ -24,7 +24,10 @@ class DeliveryVerificationView extends StatelessWidget {
   static const teal = Color(0xFF00BDBF), ink = Color(0xFF151A29);
 
   @override
-  Widget build(BuildContext context) => Theme(
+  Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final photoHeight = (screenHeight * 0.38).clamp(160.0, 280.0);
+    return Theme(
     data: Theme.of(context).copyWith(
       textTheme: Theme.of(context).textTheme.apply(fontFamily: 'Roboto'),
     ),
@@ -72,7 +75,7 @@ class DeliveryVerificationView extends StatelessWidget {
               Image.asset(
                 'assets/images/orders/verification_banner.png',
                 width: double.infinity,
-                height: 138,
+                height: (screenHeight * 0.21).clamp(138.0, 190.0),
                 fit: BoxFit.cover,
               ),
               Transform.translate(
@@ -159,9 +162,7 @@ class DeliveryVerificationView extends StatelessWidget {
                               foregroundPainter: _DashedPhotoBorder(),
                               child: Container(
                                 width: double.infinity,
-                                constraints: const BoxConstraints(
-                                  minHeight: 112,
-                                ),
+                                constraints: BoxConstraints(minHeight: photoHeight),
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFF0FCFD),
@@ -172,13 +173,14 @@ class DeliveryVerificationView extends StatelessWidget {
                                         borderRadius: BorderRadius.circular(10),
                                         child: Image.memory(
                                           photo!,
-                                          height: 160,
+                                          height: photoHeight - 24,
                                           fit: BoxFit.contain,
                                         ),
                                       )
-                                    : const Column(
+                                    : Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
                                         children: [
-                                          CircleAvatar(
+                                          const CircleAvatar(
                                             radius: 23,
                                             backgroundColor: Color(0xFFD6F6F8),
                                             child: Icon(
@@ -188,8 +190,8 @@ class DeliveryVerificationView extends StatelessWidget {
                                               size: 29,
                                             ),
                                           ),
-                                          SizedBox(height: 5),
-                                          Text(
+                                          const SizedBox(height: 5),
+                                          const Text(
                                             'Package Photo Required',
                                             style: TextStyle(
                                               fontWeight: FontWeight.w700,
@@ -197,8 +199,8 @@ class DeliveryVerificationView extends StatelessWidget {
                                               fontSize: 13,
                                             ),
                                           ),
-                                          SizedBox(height: 4),
-                                          Text(
+                                          const SizedBox(height: 4),
+                                          const Text(
                                             'A clear package photo is required to continue.',
                                             textAlign: TextAlign.center,
                                             style: TextStyle(
@@ -344,6 +346,7 @@ class DeliveryVerificationView extends StatelessWidget {
       ),
     ),
   );
+  }
 }
 
 class _DashedPhotoBorder extends CustomPainter {
