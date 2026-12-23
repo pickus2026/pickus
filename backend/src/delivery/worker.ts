@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { workerLease } from '../datastore/worker-lease.js';
+import { waitForWorkerLease, workerLease } from '../datastore/worker-lease.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { database } from '../db.js';
 import { expireUnassigned } from './service.js';
@@ -9,8 +9,9 @@ const db = database(), lock = workerLease('delivery', () => { logEvent('error', 
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { stopping = true; });
 try {
-  await lock.acquire();
-  logEvent('info', 'delivery.worker_ready');
+  const acquired = await waitForWorkerLease(lock, () => stopping, () =>
+    logEvent('info', 'delivery.worker_standby'));
+  if (acquired) logEvent('info', 'delivery.worker_ready');
   while (!stopping) {
     try {
       await lock.assertHeld();

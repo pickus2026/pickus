@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
@@ -12,6 +13,29 @@ export interface WorkerLease {
   acquire(): Promise<void>;
   assertHeld(): Promise<void>;
   close(): Promise<void>;
+}
+export async function waitForWorkerLease(
+  lease: WorkerLease,
+  shouldStop: () => boolean,
+  onWaiting: () => void,
+  intervalMs = 2000,
+): Promise<boolean> {
+  let waiting = false;
+  while (!shouldStop()) {
+    try {
+      await lease.acquire();
+      return true;
+    } catch (error) {
+      if ((error as Error).name !== "ConditionalCheckFailedException" &&
+          (error as Error).message !== "Worker already running") throw error;
+      if (!waiting) {
+        onWaiting();
+        waiting = true;
+      }
+      await delay(intervalMs);
+    }
+  }
+  return false;
 }
 export function workerLease(
   name: "delivery" | "notifications",

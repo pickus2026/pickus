@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { workerLease } from "../datastore/worker-lease.js";
+import { waitForWorkerLease, workerLease } from "../datastore/worker-lease.js";
 import { enqueueDailyCampaigns } from "./recurrence.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { database } from "../db.js";
@@ -23,12 +23,15 @@ for (const signal of ["SIGINT", "SIGTERM"])
     logEvent("info", "notification.worker_stopping", { signal });
   });
 try {
-  await lock.acquire();
-  await db.$queryRaw`SELECT 1`;
-  logEvent("info", "notification.worker_ready", {
-    queue: process.env.DATASTORE === "dynamodb" ? "dynamodb" : "postgresql",
-    pollIntervalMs: 15000,
-  });
+  const acquired = await waitForWorkerLease(lock, () => stopping, () =>
+    logEvent("info", "notification.worker_standby"));
+  if (acquired) {
+    await db.$queryRaw`SELECT 1`;
+    logEvent("info", "notification.worker_ready", {
+      queue: process.env.DATASTORE === "dynamodb" ? "dynamodb" : "postgresql",
+      pollIntervalMs: 15000,
+    });
+  }
   while (!stopping) {
     try {
       // Also verifies the lock-owning connection before each batch.
