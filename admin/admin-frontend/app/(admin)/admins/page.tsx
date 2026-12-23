@@ -170,7 +170,7 @@ function Admins() {
         ) : (
           <>
             <div className="table-wrap">
-              <table>
+              <table className="responsive-table">
                 <thead>
                   {table.getHeaderGroups().map((g) => (
                     <tr key={g.id}>
@@ -189,7 +189,14 @@ function Admins() {
                   {table.getRowModel().rows.map((r) => (
                     <tr key={r.id}>
                       {r.getVisibleCells().map((c) => (
-                        <td key={c.id}>
+                        <td
+                          key={c.id}
+                          data-label={
+                            typeof c.column.columnDef.header === "string"
+                              ? c.column.columnDef.header
+                              : undefined
+                          }
+                        >
                           {flexRender(c.column.columnDef.cell, c.getContext())}
                         </td>
                       ))}

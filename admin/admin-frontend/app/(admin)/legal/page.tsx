@@ -11,7 +11,7 @@ export default function Page() {
 function Editor() {
   const query = useQuery({ queryKey: ["legal"], queryFn: () => api<Document[]>("/admin/legal") });
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Admin>("/auth/me") });
-  return <><header className="page-heading"><div><h1>Privacy policy & disclaimer</h1><p>Edit the text shown in the rider app and control its visibility.</p></div></header><ErrorMessage error={query.error} />{query.isPending && <p>Loading documents…</p>}{query.data?.map(d => <DocumentEditor key={d.id} document={d} canManage={!!me.data?.permissions.includes("app-content.manage")} />)}</>;
+  return <section className="stack"><header className="page-heading"><div><h1>Privacy policy & disclaimer</h1><p>Edit the text shown in the rider app and control its visibility.</p></div></header><ErrorMessage error={query.error} />{query.isPending && <p>Loading documents…</p>}{query.data?.map(d => <DocumentEditor key={d.id} document={d} canManage={!!me.data?.permissions.includes("app-content.manage")} />)}</section>;
 }
 function DocumentEditor({ document, canManage }: { document: Document; canManage: boolean }) {
   const [content, setContent] = useState(document.content);
