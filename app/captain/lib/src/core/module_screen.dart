@@ -250,6 +250,17 @@ class _ModuleScreenState extends State<ModuleScreen> {
         orderLoaded = true;
       }
     }
+    if (api.enabled && widget.id == 'pickup_navigation') {
+      orderTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+        try {
+          final order = await api.loadCurrentOrder();
+          if (mounted && order != null) setState(() => activeOrder = order);
+        } catch (_) {
+          // The next refresh will retry; the rider can still use the current order.
+        }
+      });
+    }
     if (api.enabled && widget.id == 'history') {
       runApi(() async {
         final orders = await api.orderHistory();
@@ -582,12 +593,17 @@ class _ModuleScreenState extends State<ModuleScreen> {
       return PickupNavigationView(
         orderId: '${activeOrder?['id'] ?? ''}',
         pickup: pickup,
+        arrivalConfirmed: pickup && activeOrder?['status'] == 'at_pickup',
         destination:
             activeOrder?[pickup ? 'store' : 'customer']
                 as Map<String, dynamic>?,
-        onArrived: () => pickup
-            ? advance('at_pickup', 'pickup_verification')
-            : advance('at_delivery', 'delivery_verification'),
+        onArrived: () {
+          if (!pickup) return advance('at_delivery', 'delivery_verification');
+          if (activeOrder?['status'] == 'at_pickup') {
+            return go('pickup_verification');
+          }
+          return advance('at_pickup', 'pickup_verification');
+        },
         onModules: () => _showModules(context),
       );
     }

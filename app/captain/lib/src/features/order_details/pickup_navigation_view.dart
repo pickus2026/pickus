@@ -12,6 +12,7 @@ class PickupNavigationView extends StatefulWidget {
     super.key,
     required this.orderId,
     this.pickup = true,
+    this.arrivalConfirmed = false,
     required this.destination,
     required this.onArrived,
     required this.onModules,
@@ -19,6 +20,7 @@ class PickupNavigationView extends StatefulWidget {
   });
   final String orderId;
   final bool pickup;
+  final bool arrivalConfirmed;
   final Map<String, dynamic>? destination;
   final Future<void> Function() onArrived;
   final VoidCallback onModules;
@@ -59,6 +61,7 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
   }
 
   bool get canArrive {
+    if (widget.arrivalConfirmed) return true;
     final position = arrivalPosition;
     final destination = destinationPosition;
     if (position == null || destination == null) return false;
@@ -86,7 +89,9 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
       if (!mounted) return;
       setState(() {
         arrivalPosition = position;
-        locationHint = canArrive
+        locationHint = widget.arrivalConfirmed
+            ? 'Shop arrival confirmed. Continue to pickup verification.'
+            : canArrive
             ? 'You are at the location. Confirm your arrival.'
             : 'Move within 200 m of the location with precise GPS.';
       });
@@ -94,7 +99,9 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
       if (mounted) {
         setState(() {
           arrivalPosition = null;
-          locationHint = 'Enable precise GPS to confirm your arrival.';
+          locationHint = widget.arrivalConfirmed
+              ? 'Shop arrival confirmed. Continue to pickup verification.'
+              : 'Enable precise GPS to confirm your arrival.';
         });
       }
     } finally {

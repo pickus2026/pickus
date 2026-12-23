@@ -33,11 +33,19 @@ export function OrderStatusControl({ order }: { order: ManagedOrder }) {
   const [reason, setReason] = useState("");
   const options = order.status === "failed" && !order.pickupAt ? [] : transitions[order.status] ?? [];
   const save = useMutation({
-    mutationFn: () => api(`/admin/delivery/orders/${order.id}/status`, { method: "PATCH", body: JSON.stringify({
-      captainId: order.captainId, environment: order.environment, expectedVersion: order.version, action, reason,
-      ...(action === "failed" ? { failureReason: order.pickupAt ? "customer_not_reachable" : "rider_cancelled" } : {}),
-    }) }),
-    onSuccess: () => { setEditing(false); setAction(""); setReason(""); void client.invalidateQueries({ queryKey: ["app-deliveries"] }); void client.invalidateQueries({ queryKey: ["app-riders"] }); },
+    mutationFn: async () => {
+      const nextStatus = action;
+      const updated = await api<{ status: string }>(`/admin/delivery/orders/${order.id}/status`, { method: "PATCH", body: JSON.stringify({
+        captainId: order.captainId, environment: order.environment, expectedVersion: order.version, action: nextStatus, reason: reason.trim(),
+        ...(nextStatus === "failed" ? { failureReason: order.pickupAt ? "customer_not_reachable" : "rider_cancelled" } : {}),
+      }) });
+      if (updated.status !== nextStatus) throw new Error("The server did not confirm the selected status. Refresh the order and try again.");
+      const fresh = await api<{ orders: ManagedOrder[] }>("/admin/delivery", { cache: "no-store" });
+      if (fresh.orders.find(item => item.id === order.id)?.status !== nextStatus)
+        throw new Error("The order still shows its previous status after saving. Refresh the page and check the backend connection.");
+      return fresh;
+    },
+    onSuccess: fresh => { client.setQueryData<{ orders: ManagedOrder[] }>(["app-deliveries"], previous => previous ? { ...previous, orders: fresh.orders } : fresh); setEditing(false); setAction(""); setReason(""); void client.invalidateQueries({ queryKey: ["app-riders"] }); },
     onError: () => { void client.invalidateQueries({ queryKey: ["app-deliveries"] }); },
   });
   if (!order.captainId || !options.length) return null;

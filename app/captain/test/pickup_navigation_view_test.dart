@@ -5,6 +5,43 @@ import 'package:geolocator/geolocator.dart';
 import 'package:captain/src/features/order_details/pickup_navigation_view.dart';
 
 void main() {
+  testWidgets('admin-confirmed shop arrival can continue without GPS', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var continued = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PickupNavigationView(
+          orderId: '',
+          arrivalConfirmed: true,
+          destination: const {
+            'name': 'Test pickup',
+            'latitude': 11.341,
+            'longitude': 77.7172,
+          },
+          positionReader: () async => throw Exception('GPS unavailable'),
+          onArrived: () async {
+            continued = true;
+          },
+          onModules: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = tester.widget<FilledButton>(
+      find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
+    expect(button.onPressed, isNotNull);
+    await tester.ensureVisible(find.text('Reached shop'));
+    await tester.tap(find.text('Reached shop'));
+    await tester.pumpAndSettle();
+    expect(continued, isTrue);
+  });
+
   testWidgets('arrival needs nearby accurate GPS and turns green', (
     tester,
   ) async {
