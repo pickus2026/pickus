@@ -46,9 +46,10 @@ export function OrderStatusControl({ order }: { order: ManagedOrder }) {
     {editing && <form className="stack" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
       <strong>{order.captain?.name || order.captainId} — {order.externalOrderId}</strong>
       <label>Next status<select required value={action} disabled={save.isPending} onChange={e => setAction(e.target.value)}><option value="">Select status</option>{options.map(value => <option key={value} value={value}>{labels[value]}</option>)}</select></label>
-      <label>Reason<textarea required minLength={5} maxLength={500} value={reason} disabled={save.isPending} onChange={e => setReason(e.target.value)} /></label>
+      <label>Reason (required, at least 5 characters)<textarea required minLength={5} maxLength={500} value={reason} disabled={save.isPending} onChange={e => setReason(e.target.value)} aria-describedby="order-status-reason-help" /></label>
+      <p id="order-status-reason-help">Enter why you are confirming this stage. The status changes after you submit the confirmation below.</p>
       <p>This records an admin confirmation without rider GPS or photo proof. Confirm the actual delivery stage with the rider before saving.</p>
-      <div className="button-group"><button disabled={save.isPending || !options.includes(action) || reason.trim().length < 5}>{save.isPending ? "Saving..." : "Confirm status change"}</button><button className="btn" type="button" disabled={save.isPending} onClick={() => setEditing(false)}>Cancel</button></div>
+      <div className="button-group"><button disabled={save.isPending || !options.includes(action) || reason.trim().length < 5}>{save.isPending ? "Saving..." : !options.includes(action) ? "Select next status" : reason.trim().length < 5 ? "Enter reason to confirm" : "Confirm status change"}</button><button className="btn" type="button" disabled={save.isPending} onClick={() => setEditing(false)}>Cancel</button></div>
     </form>}
     {save.error && <p className="error" role="alert">{save.error.message}</p>}
   </div>;
