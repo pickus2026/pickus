@@ -23,9 +23,62 @@ function Captains() {
   return <section className="stack"><h1>App riders</h1><p>Accounts registered in the Rider app. Review all documents before approving KYC.</p>
     {(data.error || update.error || error) && <p role="alert" className="error">{data.error?.message || update.error?.message || error}</p>}
     {data.isPending && <p>Loading riders…</p>}
-    <div className="card"><div className="table-wrap"><table className="responsive-table"><thead><tr><th>Rider</th><th>City / vehicle</th><th>Status</th><th>Documents</th><th>Bank account</th><th>Actions</th></tr></thead><tbody>
-      {data.data?.rows.map(c => <tr key={c.id}><td data-label="Rider"><strong>{c.name || "Registration in progress"}</strong><br /><a href={'tel:' + c.phone}>{c.phone}</a><br /><a href={'mailto:' + c.email}>{c.email}</a></td><td data-label="City / vehicle">{c.city || "—"}<br />{c.vehicle.plate || "No vehicle"}</td><td data-label="Status">{c.online && c.active ? "Online" : "Offline"}<br />{c.dispatchLocationStatus && <p style={{ color: c.dispatchLocationStatus === "ready" ? "#157347" : "#b42336", margin: "4px 0" }}>GPS: {{ ready: "Ready", missing: "No location - open Rider app and enable GPS", inaccurate: "Enable precise location", stale: "Location expired - refresh in Rider app" }[c.dispatchLocationStatus]}</p>}KYC: {c.kyc.status === "approved" ? "Verified" : c.kyc.status || "Not submitted"}{c.kyc.reason && <p style={{ margin: "4px 0 0" }}>Reason: {c.kyc.reason}</p>}</td><td data-label="Documents"><div className="button-group">{canManage && ["identityId", "identityBackId", "licenceId", "licenceBackId", "vehicleRcId", "vehicleRcBackId", "selfieId"].map(key => c.kyc[key] && <button className="btn rider-document-button" key={key} onClick={() => setPreview({ captainId: c.id, documentId: c.kyc[key], title: `${c.name || "Rider"} — ${{ identityId: "Identity front", identityBackId: "Identity back", licenceId: "Licence front", licenceBackId: "Licence back", vehicleRcId: "RC front", vehicleRcBackId: "RC back", selfieId: "Selfie" }[key]}` })}><FileText size={14} aria-hidden="true" />{({ identityId: "Identity front", identityBackId: "Identity back", licenceId: "Licence front", licenceBackId: "Licence back", vehicleRcId: "RC front", vehicleRcBackId: "RC back", selfieId: "Selfie" } as Record<string,string>)[key]}</button>)}</div></td><td data-label="Bank account">{c.settings?.bankAccount ? <dl className="bank-dl"><dt>Account holder</dt><dd>{c.settings.bankAccount.accountHolderName}</dd><dt>Account number</dt><dd style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{c.settings.bankAccount.accountNumber}</dd><dt>IFSC</dt><dd>{c.settings.bankAccount.ifscCode}</dd></dl> : <span>Not added</span>}</td><td data-label="Actions">{canManage && <CaptainAvailability captain={c} />}{canManage && <div className="button-group"><button className="btn rider-approve-button" disabled={update.isPending || c.kyc.status !== "submitted"} onClick={() => update.mutate({ id: c.id, kycStatus: "approved" })}><Check size={15} aria-hidden="true" />Approve KYC</button><button className="btn rider-reject-button" disabled={update.isPending} onClick={() => { setRejecting(c); setReason(""); }}><X size={15} aria-hidden="true" />Reject KYC</button><button className={c.active ? "btn rider-deactivate-button" : "btn rider-activate-button"} disabled={update.isPending} onClick={() => update.mutate({ id: c.id, active: !c.active })}>{c.active ? <UserRoundMinus size={15} aria-hidden="true" /> : <UserRoundCheck size={15} aria-hidden="true" />}{c.active ? "Disable account" : "Enable account"}</button></div>}</td></tr>)}
-    </tbody></table></div>{data.data?.rows.length === 0 && <p>No app riders yet.</p>}</div>
+    <div className="rider-list">
+      {data.data?.rows.map(c => {
+        const docs = ["identityId", "identityBackId", "licenceId", "licenceBackId", "vehicleRcId", "vehicleRcBackId", "selfieId"].filter(key => Boolean(c.kyc[key]));
+        const docLabels: Record<string, string> = { identityId: "Identity front", identityBackId: "Identity back", licenceId: "Licence front", licenceBackId: "Licence back", vehicleRcId: "RC front", vehicleRcBackId: "RC back", selfieId: "Selfie" };
+        const gpsText = c.dispatchLocationStatus ? { ready: "Ready", missing: "No location — open Rider app and enable GPS", inaccurate: "Enable precise location", stale: "Location expired — refresh in Rider app" }[c.dispatchLocationStatus] : null;
+        return <article className="card rider-item" key={c.id}>
+          <header className="rider-item-head">
+            <div className="rider-identity">
+              <h2>{c.name || "Registration in progress"}</h2>
+              <div className="rider-meta">
+                {c.phone && <a href={'tel:' + c.phone}>{c.phone}</a>}
+                {c.email && <a href={'mailto:' + c.email}>{c.email}</a>}
+                <span>{c.city || "No city"} · {c.vehicle.plate || "No vehicle"}</span>
+              </div>
+            </div>
+            <div className="rider-badges">
+              <span className={`badge ${c.online && c.active ? "" : "pending"}`}>{c.online && c.active ? "Online" : "Offline"}</span>
+              <span className={`badge ${c.kyc.status === "approved" ? "" : "pending"}`}>KYC: {c.kyc.status === "approved" ? "Verified" : c.kyc.status || "Not submitted"}</span>
+              {!c.active && <span className="badge rider-badge-disabled">Disabled</span>}
+            </div>
+          </header>
+          {(gpsText || c.kyc.reason) && <div className="rider-alerts">
+            {gpsText && <span className={c.dispatchLocationStatus === "ready" ? "rider-gps-ok" : "rider-gps-warn"}>GPS: {gpsText}</span>}
+            {c.kyc.reason && <span className="muted">KYC note: {c.kyc.reason}</span>}
+          </div>}
+          <div className="rider-item-body">
+            <section className="rider-section">
+              <h3>Documents</h3>
+              {canManage && docs.length > 0 ? <div className="rider-doc-grid">
+                {docs.map(key => <button className="btn rider-document-button" key={key} onClick={() => setPreview({ captainId: c.id, documentId: c.kyc[key], title: `${c.name || "Rider"} — ${docLabels[key]}` })}><FileText size={13} aria-hidden="true" />{docLabels[key]}</button>)}
+              </div> : <p className="muted">{docs.length > 0 ? `${docs.length} uploaded` : "No documents uploaded"}</p>}
+            </section>
+            <section className="rider-section">
+              <h3>Bank account</h3>
+              {c.settings?.bankAccount ? <dl className="bank-dl">
+                <dt>Account holder</dt><dd>{c.settings.bankAccount.accountHolderName}</dd>
+                <dt>Account number</dt><dd style={{ fontVariantNumeric: "tabular-nums" }}>{c.settings.bankAccount.accountNumber}</dd>
+                <dt>IFSC</dt><dd>{c.settings.bankAccount.ifscCode}</dd>
+              </dl> : <p className="muted">Not added</p>}
+            </section>
+            {canManage && <section className="rider-section">
+              <h3>Actions</h3>
+              <div className="rider-actions-stack">
+                <CaptainAvailability captain={c} />
+                <div className="button-group rider-action-buttons">
+                  <button className="btn rider-approve-button" disabled={update.isPending || c.kyc.status !== "submitted"} onClick={() => update.mutate({ id: c.id, kycStatus: "approved" })}><Check size={14} aria-hidden="true" />Approve KYC</button>
+                  <button className="btn rider-reject-button" disabled={update.isPending} onClick={() => { setRejecting(c); setReason(""); }}><X size={14} aria-hidden="true" />Reject KYC</button>
+                  <button className={c.active ? "btn rider-deactivate-button" : "btn rider-activate-button"} disabled={update.isPending} onClick={() => update.mutate({ id: c.id, active: !c.active })}>{c.active ? <UserRoundMinus size={14} aria-hidden="true" /> : <UserRoundCheck size={14} aria-hidden="true" />}{c.active ? "Disable account" : "Enable account"}</button>
+                </div>
+              </div>
+            </section>}
+          </div>
+        </article>;
+      })}
+      {data.data?.rows.length === 0 && <div className="card"><p className="muted">No app riders yet.</p></div>}
+    </div>
     <div className="pagination"><button className="btn" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft size={15} aria-hidden="true" />Previous</button> Page {page} <button className="btn" disabled={!data.data || page * 50 >= data.data.total} onClick={() => setPage(page + 1)}>Next<ChevronRight size={15} aria-hidden="true" /></button></div>
     {rejecting && <div className="card" role="region" aria-label="Reject rider registration">
       <h2>Reject {rejecting.name || "rider"}</h2>

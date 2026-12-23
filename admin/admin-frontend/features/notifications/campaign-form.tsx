@@ -187,8 +187,8 @@ export function CampaignForm({
               {...register("description", { required: true, maxLength: 1000 })}
               style={{
                 padding: 12,
-                border: "1px solid #cbd9e0",
-                borderRadius: 8,
+                border: "1px solid #bfc9d4",
+                borderRadius: 0,
                 fontFamily: "inherit",
               }}
             />
@@ -205,7 +205,7 @@ export function CampaignForm({
                   width: "100%",
                   aspectRatio: 2,
                   objectFit: "cover",
-                  borderRadius: 10,
+                  borderRadius: 0,
                 }}
               />
               <button
