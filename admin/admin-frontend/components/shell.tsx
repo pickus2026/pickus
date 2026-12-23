@@ -52,6 +52,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
     setOpen(false);
     setActiveNavSection("app");
   }, [path]);
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
   const logout = async () => {
     try {
       await api("/auth/logout", { method: "POST", body: "{}" });
@@ -227,7 +240,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <Menu size={19} />
             </button>
             <span className="breadcrumb">
-              Workspace <span>/</span>{" "}
+              <span className="breadcrumb-root">Workspace <span>/</span>{" "}</span>
               <strong>{current?.label ?? "Administration"}</strong>
             </span>
           </div>

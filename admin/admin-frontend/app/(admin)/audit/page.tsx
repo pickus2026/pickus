@@ -38,7 +38,7 @@ function Audit() {
         ) : (
           <>
             <div className="table-wrap">
-              <table>
+              <table className="responsive-table">
                 <thead>
                   <tr>
                     <th>Action</th>
@@ -51,15 +51,15 @@ function Audit() {
                 <tbody>
                   {q.data?.rows.map((r) => (
                     <tr key={r.id}>
-                      <td>
+                      <td data-label="Action">
                         <strong>{r.action}</strong>
                       </td>
-                      <td>{r.actorId ?? "System"}</td>
-                      <td>{r.resourceId ?? "—"}</td>
-                      <td style={{ whiteSpace: "nowrap" }}>
+                      <td data-label="Actor">{r.actorId ?? "System"}</td>
+                      <td data-label="Resource">{r.resourceId ?? "—"}</td>
+                      <td data-label="Time" style={{ whiteSpace: "nowrap" }}>
                         {date(r.createdAt)}
                       </td>
-                      <td>
+                      <td data-label="Details">
                         <details>
                           <summary>View</summary>
                           <pre style={{ whiteSpace: "pre-wrap" }}>

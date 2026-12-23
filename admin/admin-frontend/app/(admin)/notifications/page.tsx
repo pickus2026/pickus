@@ -145,7 +145,7 @@ function Notifications() {
         ) : (
           <>
             <div className="table-wrap">
-              <table>
+              <table className="responsive-table">
                 <thead>
                   <tr>
                     <th>Campaign</th>
@@ -158,20 +158,20 @@ function Notifications() {
                 <tbody>
                   {q.data?.rows.map((c) => (
                     <tr key={c.id}>
-                      <td>
+                      <td data-label="Campaign">
                         <strong>{c.name}</strong>
                         <div className="muted">{c.title}</div>
                       </td>
-                      <td>{c.application}</td>
-                      <td>
+                      <td data-label="Application">{c.application}</td>
+                      <td data-label="Status">
                         <span
                           className={`badge ${c.status === "SENT" ? "" : "pending"}`}
                         >
                           {c.status.replaceAll("_", " ")}
                         </span>
                       </td>
-                      <td>{c.scheduledAt ? time(c.scheduledAt) : "—"}</td>
-                      <td>
+                      <td data-label="Schedule (IST)">{c.scheduledAt ? time(c.scheduledAt) : "—"}</td>
+                      <td data-label="Action">
                         <Link
                           className="btn secondary"
                           href={`/notifications/${c.id}`}
