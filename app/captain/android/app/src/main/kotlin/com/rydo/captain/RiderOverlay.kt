@@ -14,7 +14,6 @@ import kotlin.math.abs
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 
@@ -23,7 +22,7 @@ class RiderOverlay(private val context: Context) {
     private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var bubble: ImageView? = null
     private var blinking: ObjectAnimator? = null
-    private var tone: ToneGenerator? = null
+    private val tone = OrderSound(context)
     private var offerId: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val expire = Runnable { clearAlert() }
@@ -39,8 +38,7 @@ class RiderOverlay(private val context: Context) {
             start()
         }
         try {
-            tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
-            tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, duration.coerceAtMost(30000))
+            tone.start(duration.coerceAtMost(30000), true)
         } catch (_: RuntimeException) { }
         handler.postDelayed(expire, duration.coerceAtMost(30000).toLong())
     }
@@ -49,7 +47,7 @@ class RiderOverlay(private val context: Context) {
         handler.removeCallbacks(expire)
         blinking?.cancel(); blinking = null
         bubble?.alpha = 1f
-        tone?.stopTone(); tone?.release(); tone = null
+        tone.stop()
         offerId = null
     }
     private val preferences = context.getSharedPreferences("rider_overlay", Context.MODE_PRIVATE)

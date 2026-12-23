@@ -5,6 +5,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/captain_api.dart';
 import '../../core/phone_call.dart';
 import '../../core/captain_location.dart';
+import '../../core/google_maps_navigation.dart';
 
 class PickupNavigationView extends StatefulWidget {
   const PickupNavigationView({
@@ -36,6 +37,26 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
   Position? arrivalPosition;
   bool checkingLocation = false;
   String locationHint = 'Checking your GPS location...';
+  bool openingNavigation = false;
+
+  Future<void> startNavigation() async {
+    if (openingNavigation) return;
+    setState(() => openingNavigation = true);
+    try {
+      final opened = await openGoogleMapsDirections(widget.destination);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not open Google Maps. Check that it is installed.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => openingNavigation = false);
+    }
+  }
 
   bool get canArrive {
     final position = arrivalPosition;
@@ -598,7 +619,7 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                               ),
                               const SizedBox(height: 3),
                               const Text(
-                                'Follow the highlighted road route',
+                                'For voice directions, open Google Maps below',
                                 style: TextStyle(fontSize: 11, color: muted),
                               ),
                             ],
@@ -638,6 +659,32 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                       style: TextStyle(
                         fontSize: 11,
                         color: canArrive ? const Color(0xFF168A49) : muted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            openingNavigation ||
+                                googleMapsDirections(widget.destination) == null
+                            ? null
+                            : startNavigation,
+                        icon: openingNavigation
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.volume_up_outlined),
+                        label: Text(
+                          openingNavigation
+                              ? 'Opening Google Maps...'
+                              : 'Navigate in Google Maps',
+                        ),
                       ),
                     ),
                     const SizedBox(height: 8),

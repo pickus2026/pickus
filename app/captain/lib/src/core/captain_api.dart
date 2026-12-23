@@ -11,6 +11,20 @@ import 'session_storage_init.dart'
 
 import 'package:http/http.dart' as http;
 
+Future<List<Map<String, dynamic>>> loadLegalDocuments() async {
+  final api = CaptainApi.instance;
+  if (!api.enabled) return [];
+  final response = await http
+      .get(Uri.parse('${CaptainApi.baseUrl}/api/public/captain/legal'))
+      .timeout(const Duration(seconds: 15));
+  if (response.statusCode != 200) {
+    throw Exception('Could not load legal documents');
+  }
+  return (jsonDecode(response.body) as List)
+      .map((item) => Map<String, dynamic>.from(item as Map))
+      .toList();
+}
+
 class CaptainApiException implements Exception {
   const CaptainApiException(
     this.message, {

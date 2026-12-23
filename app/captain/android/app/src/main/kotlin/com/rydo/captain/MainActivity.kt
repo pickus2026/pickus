@@ -3,7 +3,6 @@ package com.rydo.captain
 import android.content.Intent
 import android.net.Uri
 import android.media.AudioManager
-import android.media.ToneGenerator
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Bundle
@@ -16,7 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val riderOverlay by lazy { RiderOverlay(applicationContext) }
-    private var orderTone: ToneGenerator? = null
+    private val orderTone by lazy { OrderSound(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,13 +68,9 @@ class MainActivity : FlutterActivity() {
                 }
                 try {
                     val audio = getSystemService(AUDIO_SERVICE) as AudioManager
-                    if (orderTone == null) orderTone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100)
                     val continuous = call.method == "start"
                     val duration = (call.arguments as? Number)?.toInt()?.coerceIn(1, 1800000) ?: 650
-                    val toneStarted = orderTone?.startTone(
-                        if (continuous) ToneGenerator.TONE_DTMF_5 else ToneGenerator.TONE_PROP_BEEP2,
-                        if (continuous) duration else 650
-                    ) == true
+                    val toneStarted = orderTone.start(if (continuous) duration else 5000, continuous)
                     val vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
                     if (vibrator.hasVibrator()) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -119,7 +114,17 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 try {
-                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    val destination = uri.getQueryParameter("destination")
+                    if (destination.isNullOrBlank()) {
+                        result.error("INVALID_URL", "Missing navigation destination", null)
+                        return@setMethodCallHandler
+                    }
+                    val navigationUri = Uri.parse("google.navigation:q=${Uri.encode(destination)}&mode=d")
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, navigationUri).setPackage("com.google.android.apps.maps"))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    }
                     result.success(true)
                 } catch (_: Exception) {
                     result.success(false)
@@ -146,7 +151,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopOrderAlert() {
-        orderTone?.stopTone()
+        orderTone.stop()
         (getSystemService(VIBRATOR_SERVICE) as Vibrator).cancel()
     }
 

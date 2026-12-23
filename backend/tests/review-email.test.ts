@@ -2,6 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import nodemailer from "nodemailer";
 import { sendReviewEmail } from "../src/review-email.js";
+import { reviewEmailTemplate } from '../src/review-email-template.js';
+
+test('HTML email escapes rider names and rejection reasons', () => {
+  const mail = reviewEmailTemplate('<Rider>', 'rejected', '<script>bad</script>\nNew image needed');
+  assert.ok(!mail.html.includes('<script>'));
+  assert.match(mail.html, /&lt;Rider&gt;/);
+  assert.match(mail.html, /&lt;script&gt;bad&lt;\/script&gt;<br>New image needed/);
+  assert.match(mail.text, /New image needed/);
+});
 
 test("review emails contain the decision and reason, and report SMTP failures", async () => {
   const keys = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"];

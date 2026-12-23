@@ -14,7 +14,11 @@ export function partnerRoutes(db: PrismaClient) {
   const r = Router();
   r.use(rateLimit({ windowMs: 60000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false }));
   r.use((req, _res, next) => { (req as PartnerRequest).environment = apiEnvironment(req.get('X-API-Key')); next(); });
-  r.post('/quote', async (req, res) => res.status(201).json(await createQuote(db, (req as PartnerRequest).environment!, req.body)));
+  r.post('/quote', async (req, res) => {
+    const { riderEarningsPaise: _earnings, incentivePaise: _incentive, ...quote } =
+      await createQuote(db, (req as PartnerRequest).environment!, req.body);
+    res.status(201).json(quote);
+  });
   r.post('/orders', async (req, res) => { const result = await book(db, (req as PartnerRequest).environment!, req.body); res.status(result.created ? 201 : 200).json(partnerOrder(result.order)); });
   r.get('/orders/:id', async (req, res) => res.json(partnerOrder(await getOrder(db, (req as PartnerRequest).environment!, z.uuid().parse(req.params.id)))));
   r.get('/orders/:id/location', async (req, res) => res.json(await partnerRiderLocation(db, (req as PartnerRequest).environment!, z.uuid().parse(req.params.id))));
@@ -114,7 +118,7 @@ export function deliveryAdminRoutes(db: PrismaClient, permission: (p: string) =>
   });
   r.get('/', permission('delivery.view'), async (_req, res) => {
     const [pricing, orders, pending, failed] = await Promise.all([
-      awsDeliverySettingsEnabled() ? Promise.all(['test', 'live'].map(env => awsDeliverySettings().pricing(env))).then(rows => rows.filter(row => row !== null)) : db.deliveryPricing.findMany(), db.deliveryOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, externalOrderId: true, environment: true, captainId: true, captain: true, version: true, pickupAt: true, status: true, failureReason: true, createdAt: true, assignmentDeadline: true } }),
+      awsDeliverySettingsEnabled() ? Promise.all(['test', 'live'].map(env => awsDeliverySettings().pricing(env))).then(rows => rows.filter(row => row !== null)) : db.deliveryPricing.findMany(), db.deliveryOrder.findMany({ orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, externalOrderId: true, environment: true, captainId: true, captain: true, version: true, pickupAt: true, status: true, failureReason: true, createdAt: true, assignmentDeadline: true, quote: { select: { farePaise: true, captainFeePaise: true, incentivePaise: true } } } }),
       db.deliveryEvent.count({ where: { deliveredAt: null } }), db.deliveryEvent.count({ where: { deliveredAt: null, attempts: { gt: 0 } } }),
     ]);
     const readiness = ['test', 'live'].map(env => { let webhookReady = false; try { partnerConfig(env as Environment); webhookReady = true; } catch {} return { environment: env, webhookReady }; });

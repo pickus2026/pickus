@@ -1,5 +1,6 @@
 import { partnerRoutes, deliveryPublicRoutes, deliveryAdminRoutes } from './delivery/routes.js';
 import { publicSplashRoutes, splashRoutes } from './app-content/routes.js';
+import { publicLegalRoutes, legalRoutes } from './app-content/legal.js';
 import { DynamoSplashStore, PrismaSplashStore, type SplashStore } from './app-content/store.js';
 import { publicMediaRoutes } from './public-media.js';
 import express, {
@@ -279,6 +280,7 @@ export function createApp(db: PrismaClient, config: Config, splashStore?: Splash
   app.use("/api/partners/urpharmacy/v1", partnerRoutes(db));
   app.use("/api/delivery", deliveryPublicRoutes(db));
   app.use("/api/public", publicSplashRoutes(splash));
+  app.use("/api/public", publicLegalRoutes(db));
   app.use("/api/public", publicMediaRoutes());
   app.use("/api", mobileNotifications(db));
   app.use("/api", async (req: AuthRequest, _res, next) => {
@@ -319,6 +321,7 @@ export function createApp(db: PrismaClient, config: Config, splashStore?: Splash
   app.use("/api/admin/delivery", deliveryAdminRoutes(db, requirePermission, config.CAPTAIN_DELIVERY_ENVIRONMENT ?? "live"));
   app.use("/api/admin", captainAdminRoutes(db, requirePermission));
   app.use("/api/admin/splash", splashRoutes(splash, requirePermission));
+  app.use("/api/admin/legal", legalRoutes(db, requirePermission));
   app.use("/api/admin", mediaRoutes(db, requirePermission));
   app.use(
     "/api/demo",

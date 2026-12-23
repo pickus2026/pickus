@@ -22,6 +22,19 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool notifications = true;
   bool busy = false;
   String? error;
+  List<Map<String, dynamic>> legalDocuments = [];
+
+  Future<void> _loadLegal() async {
+    try {
+      final documents = await loadLegalDocuments();
+      if (mounted) setState(() => legalDocuments = documents);
+    } catch (_) {
+      // Keep existing visibility on a temporary connection failure.
+    }
+  }
+
+  bool _legalVisible(String id) =>
+      legalDocuments.any((d) => d['id'] == id && d['visible'] == true);
 
   @override
   void initState() {
@@ -29,6 +42,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     WidgetsBinding.instance.addObserver(this);
     _loadOverlay();
     _load();
+    _loadLegal();
   }
 
   @override
@@ -39,7 +53,10 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _loadOverlay();
+    if (state == AppLifecycleState.resumed) {
+      _loadOverlay();
+      _loadLegal();
+    }
   }
 
   Future<void> _loadOverlay() async {
@@ -339,16 +356,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                     subtitle: 'Google Maps',
                     trailing: const SizedBox.shrink(),
                   ),
-                  _tile(
-                    'Privacy policy',
-                    Icons.verified_user_outlined,
-                    onTap: () => Navigator.pushNamed(context, '/privacy'),
-                  ),
-                  _tile(
-                    'Disclaimer',
-                    Icons.info_outline,
-                    onTap: () => Navigator.pushNamed(context, '/disclaimer'),
-                  ),
+                  if (_legalVisible('privacy'))
+                    _tile(
+                      'Privacy policy',
+                      Icons.verified_user_outlined,
+                      onTap: () => Navigator.pushNamed(context, '/privacy'),
+                    ),
+                  if (_legalVisible('disclaimer'))
+                    _tile(
+                      'Disclaimer',
+                      Icons.info_outline,
+                      onTap: () => Navigator.pushNamed(context, '/disclaimer'),
+                    ),
                   _tile(
                     'Help & support',
                     Icons.headset_mic_outlined,

@@ -15,6 +15,9 @@ class _CurrentLocationCardState extends State<CurrentLocationCard> {
   String? _address;
   String? _coordinates;
   int? _accuracy;
+  Position? _addressPosition;
+  DateTime? _lookupAt;
+  int _lookupVersion = 0;
   bool _appSettings = false, _locationSettings = false;
 
   @override
@@ -28,6 +31,9 @@ class _CurrentLocationCardState extends State<CurrentLocationCard> {
     final position = CaptainApi.instance.currentPosition.value;
     if (!mounted) return;
     if (position == null) {
+      _lookupVersion++;
+      _addressPosition = null;
+      _lookupAt = null;
       setState(() {
         _coordinates = null;
         _accuracy = null;
@@ -41,9 +47,66 @@ class _CurrentLocationCardState extends State<CurrentLocationCard> {
           '${position.latitude.toStringAsFixed(6)}, '
           '${position.longitude.toStringAsFixed(6)}';
       _accuracy = position.accuracy.round();
-      _address = null;
-      _message = 'GPS updated. Refreshes every 10 seconds while online.';
+      _message =
+          _address ?? 'GPS updated. Refreshes every 10 seconds while online.';
     });
+    if (!_busy) _lookupAddress(position);
+  }
+
+  Future<void> _lookupAddress(Position position, {bool force = false}) async {
+    if (!CaptainApi.instance.enabled) return;
+    final previous = _addressPosition;
+    final moved =
+        previous == null ||
+        Geolocator.distanceBetween(
+              previous.latitude,
+              previous.longitude,
+              position.latitude,
+              position.longitude,
+            ) >=
+            100;
+    final elapsed = _lookupAt == null
+        ? 999
+        : DateTime.now().difference(_lookupAt!).inSeconds;
+    if (!force &&
+        elapsed <
+            (_address == null
+                ? 30
+                : moved
+                ? 30
+                : 300)) {
+      return;
+    }
+    final version = ++_lookupVersion;
+    _lookupAt = DateTime.now();
+    if (moved && mounted) {
+      setState(() {
+        _address = null;
+        _message = 'Finding your address…';
+      });
+    }
+    try {
+      final result = await CaptainApi.instance.request(
+        'POST',
+        '/captain/location/address',
+        {'latitude': position.latitude, 'longitude': position.longitude},
+      );
+      if (!mounted || version != _lookupVersion) return;
+      setState(() {
+        _addressPosition = position;
+        _address = result?['address'] as String?;
+        _message = _address ?? 'No street address found. GPS location saved.';
+      });
+    } catch (error) {
+      if (!mounted || version != _lookupVersion) return;
+      setState(() {
+        _message =
+            _address ??
+            (error is CaptainApiException
+                ? '${error.message}\nPrecise GPS is saved.'
+                : 'Could not load the address. Tap refresh to try again.');
+      });
+    }
   }
 
   @override
@@ -112,23 +175,7 @@ class _CurrentLocationCardState extends State<CurrentLocationCard> {
       CaptainApi.instance.currentPosition.value = position;
       CaptainApi.instance.locationStatus.value =
           'Precise location updated for nearby orders.';
-      try {
-        final result = await CaptainApi.instance.request(
-          'POST',
-          '/captain/location/address',
-          {'latitude': position.latitude, 'longitude': position.longitude},
-        );
-        _address = result?['address'] as String?;
-        _message = _address ?? 'No street address found. GPS location saved.';
-      } on CaptainApiException catch (error) {
-        _message = error.isNetwork
-            ? 'Could not load the address. Check your connection.'
-            : error.message;
-        _message += '\nPrecise GPS is saved.';
-      } catch (_) {
-        _message =
-            'Could not load the address. Tap refresh to try again.\nPrecise GPS is saved.';
-      }
+      await _lookupAddress(position, force: true);
     } catch (_) {
       _message = 'Could not get your location. Check GPS and try again.';
     } finally {

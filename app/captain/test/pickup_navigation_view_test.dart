@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:captain/src/features/order_details/pickup_navigation_view.dart';
@@ -12,6 +13,22 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     var arrived = false;
+    const mapsChannel = MethodChannel('com.rydo.captain/google_maps');
+    String? navigationUrl;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      mapsChannel,
+      (call) async {
+        expect(call.method, 'openDirections');
+        navigationUrl = call.arguments as String;
+        return true;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        mapsChannel,
+        null,
+      ),
+    );
     var latitude = 11.351;
     var accuracy = 20.0;
     var age = Duration.zero;
@@ -46,6 +63,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Navigate in Google Maps'));
+    await tester.pumpAndSettle();
+    expect(
+      Uri.parse(navigationUrl!).queryParameters['destination'],
+      '11.341,77.7172',
+    );
+    expect(Uri.parse(navigationUrl!).queryParameters['dir_action'], 'navigate');
+    expect(arrived, isFalse);
     FilledButton button() => tester.widget<FilledButton>(
       find.byWidgetPredicate((widget) => widget is FilledButton),
     );

@@ -4,6 +4,13 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+model LegalDocument {
+  id String @id
+  content String
+  visible Boolean @default(true)
+  updatedAt DateTime @updatedAt
+}
+
 model SplashVideo {
   id String @id @default(uuid())
   url String

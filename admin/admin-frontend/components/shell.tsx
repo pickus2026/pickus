@@ -84,6 +84,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     { href: "/delivery", label: "Orders & deliveries", icon: Package, permission: "delivery.view", group: "Operations" },
     { href: "/captain-support", label: "Support tickets", icon: Headphones, permission: "support.view", group: "Operations" },
     { href: "/splash", label: "Splash video", icon: FileText, permission: "app-content.view", group: "Application" },
+    { href: "/legal", label: "Privacy & disclaimer", icon: FileText, permission: "app-content.view", group: "Application" },
     {
       href: "/",
       label: "Dashboard",
