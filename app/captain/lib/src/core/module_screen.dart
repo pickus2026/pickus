@@ -182,7 +182,7 @@ class _ModuleScreenState extends State<ModuleScreen> {
   void initState() {
     super.initState();
     api.availabilityChanges.addListener(_availabilityChanged);
-    if (widget.id == 'dashboard' || widget.id == 'availability') {
+    if (widget.id == 'availability') {
       runApi(() async {
         final data = await api.dashboard();
         if (mounted && data != null) {
@@ -403,16 +403,16 @@ class _ModuleScreenState extends State<ModuleScreen> {
     } catch (error) {
       if (!mounted) return;
       if (error is CaptainApiException) {
-        final route = error.isNetwork
-            ? '/error/network'
-            : error.statusCode == 401
+        final route = error.statusCode == 401
             ? '/error/session_expired'
-            : (error.statusCode ?? 0) >= 500
-            ? '/error/server'
             : null;
         if (route != null) {
           final retry = await Navigator.of(context).pushNamed(route);
           if (retry == true && mounted) await runApi(action);
+          return;
+        }
+        if (error.isNetwork || (error.statusCode ?? 0) >= 500) {
+          message('Could not reach the service. Please try again shortly.');
           return;
         }
       }

@@ -16,7 +16,9 @@ const server = createApp(db, config).listen(config.PORT, () =>
   logEvent("info", "api.listening", { port: config.PORT, adminOrigin: config.ADMIN_ORIGIN }),
 );
 server.headersTimeout = 15_000;
-server.requestTimeout = 30_000;
+// Let document uploads finish on slow mobile connections without a body deadline.
+// Header deadlines and the multipart file-size limit still bound incoming data.
+server.requestTimeout = 0;
 server.keepAliveTimeout = 5_000;
 server.on("error", (error) => {
   logEvent("error", "api.listen_failed", { code: errorCode(error) });

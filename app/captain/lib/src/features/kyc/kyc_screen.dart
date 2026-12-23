@@ -253,12 +253,16 @@ class _DocumentPageState extends State<_DocumentPage> {
                   ? CameraDevice.front
                   : CameraDevice.rear,
               imageQuality: 85,
+              maxWidth: 1800,
+              maxHeight: 1800,
               requestFullMetadata: false,
             )
           : source == 'gallery'
           ? await ImagePicker().pickImage(
               source: ImageSource.gallery,
               imageQuality: 85,
+              maxWidth: 1800,
+              maxHeight: 1800,
               requestFullMetadata: false,
             )
           : await openFile(

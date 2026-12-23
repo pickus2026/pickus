@@ -71,12 +71,14 @@ class CaptainApi {
       return;
     }
     await _sessionStorage.write(key: _sessionKey, value: value);
+    await RiderPresence.sessionEnded(expired: false);
     token = value;
     unawaited(PushNotifications.instance.sync());
   }
 
-  Future<void> clearSession() async {
+  Future<void> clearSession({bool expired = false}) async {
     token = null;
+    await RiderPresence.sessionEnded(expired: expired);
     availabilityChanges.value = false;
     await RiderPresence.update(online: false, session: null, apiUrl: baseUrl);
     await PushNotifications.instance.unregister();
@@ -232,6 +234,26 @@ class CaptainApi {
     String path, [
     Map<String, dynamic>? data,
   ]) async {
+    final session = token;
+    try {
+      return await _requestOnce(method, path, data);
+    } on CaptainApiException catch (error) {
+      // Only reads can be repeated safely after an uncertain network failure.
+      if (method != 'GET' || session != token ||
+          !(error.isNetwork || [502, 503, 504].contains(error.statusCode))) {
+        rethrow;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (session != token) rethrow;
+      return _requestOnce(method, path, data);
+    }
+  }
+
+  Future<dynamic> _requestOnce(
+    String method,
+    String path, [
+    Map<String, dynamic>? data,
+  ]) async {
     if (!enabled) return null;
     final response = http.Request(method, Uri.parse('$baseUrl/api/v1$path'));
     response.headers['accept'] = 'application/json';
@@ -246,12 +268,17 @@ class CaptainApi {
     final client = http.Client();
     try {
       final result = await client.send(response).timeout(timeout);
-      final decoded = jsonDecode(
-        await result.stream.bytesToString().timeout(timeout),
-      );
+      final body = await result.stream.bytesToString().timeout(timeout);
+      dynamic decoded;
+      try {
+        decoded = body.isEmpty ? null : jsonDecode(body);
+      } on FormatException {
+        throw CaptainApiException('The service is temporarily unavailable. Try again shortly.',
+            statusCode: result.statusCode >= 400 ? result.statusCode : 502);
+      }
       if (result.statusCode >= 400) {
         if (result.statusCode == 401) {
-          await clearSession();
+          await clearSession(expired: true);
         }
         throw CaptainApiException(
           decoded is Map
@@ -298,14 +325,29 @@ class CaptainApi {
           );
     final client = http.Client();
     try {
-      final response = await http.Response.fromStream(
-        await client.send(upload),
-      ).timeout(const Duration(seconds: 60));
-      final body = jsonDecode(response.body);
+      final response = await http.Response.fromStream(await client.send(upload));
+      dynamic body;
+      try {
+        body = jsonDecode(response.body);
+      } on FormatException {
+        throw const CaptainApiException('Document upload could not be confirmed. Tap Verify & Continue to retry.');
+      }
       if (response.statusCode >= 400) {
-        throw CaptainApiException(body['error'] ?? 'Document upload failed');
+        if (response.statusCode == 401) await clearSession(expired: true);
+        throw CaptainApiException(
+          body is Map ? '${body['error'] ?? 'Document upload failed'}' : 'Document upload failed',
+          statusCode: response.statusCode,
+        );
+      }
+      if (body is! Map || body['id'] is! String) {
+        throw const CaptainApiException('Document upload could not be confirmed. Tap Verify & Continue to retry.');
       }
       return body['id'] as String;
+    } on http.ClientException {
+      throw const CaptainApiException(
+        'Document upload connection was interrupted. Tap Verify & Continue to retry. Completed uploads are kept.',
+        isNetwork: true,
+      );
     } finally {
       client.close();
     }

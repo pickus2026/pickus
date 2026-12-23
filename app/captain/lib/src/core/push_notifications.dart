@@ -132,7 +132,9 @@ class PushNotifications with WidgetsBindingObserver {
         throw StateError('Waiting for a notification token. Retrying…');
       }
       if (!force && _registeredToken == token && _registeredSession == session &&
-          _registeredAt != null && DateTime.now().difference(_registeredAt!) < const Duration(minutes: 5)) return;
+          _registeredAt != null && DateTime.now().difference(_registeredAt!) < const Duration(minutes: 5)) {
+        return;
+      }
       connectionStatus.value = 'Connecting this phone…';
       final response = await http
           .post(
@@ -167,7 +169,7 @@ class PushNotifications with WidgetsBindingObserver {
       }
     } catch (error) {
       if (CaptainApi.instance.token == session) {
-        connectionStatus.value = error is StateError ? '${error.message}'
+        connectionStatus.value = error is StateError ? error.message
             : error is FirebaseException
             ? 'Notification setup failed (${error.code}). Tap reconnect to retry.'
             : 'Notification connection failed. Check internet and retry.';

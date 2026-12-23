@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:captain/src/core/captain_api.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -37,5 +39,31 @@ void main() {
       expect(await api.restoreSession(), isFalse);
     }, () => MockClient((_) async =>
         http.Response(jsonEncode({'error': 'Session expired'}), 401)));
+  });
+
+  test('expiry keeps a red warning while explicit logout clears the overlay', () async {
+    const overlay = MethodChannel('com.rydo.captain/overlay');
+    final ended = <bool>[];
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(overlay, (call) async {
+      if (call.method == 'sessionEnded') ended.add(call.arguments as bool);
+      return call.method == 'setOnline' ? true : null;
+    });
+    try {
+      await api.saveSession('expires-in-background');
+      ended.clear();
+      await http.runWithClient(() async {
+        await expectLater(api.profile(), throwsA(isA<CaptainApiException>()));
+      }, () => MockClient((_) async => http.Response('{"error":"Session expired"}', 401)));
+      expect(api.token, isNull);
+      expect(ended, [true]);
+      await api.clearSession();
+      expect(ended, [true, false]);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(overlay, null);
+    }
   });
 }

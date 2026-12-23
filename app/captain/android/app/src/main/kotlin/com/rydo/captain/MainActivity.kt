@@ -43,7 +43,9 @@ class MainActivity : FlutterActivity() {
                     }
                     "setOnline" -> {
                         if (call.argument<Boolean>("online") != true) {
-                            stopService(Intent(this, RiderOnlineService::class.java))
+                            if (RiderOnlineService.current?.sessionExpired != true) {
+                                stopService(Intent(this, RiderOnlineService::class.java))
+                            }
                             result.success(true)
                             return@setMethodCallHandler
                         }
@@ -65,6 +67,11 @@ class MainActivity : FlutterActivity() {
                         } catch (_: Exception) {
                             result.error("ONLINE_ALERTS", "Could not start online alerts. Check location permission.", null)
                         }
+                    }
+                    "sessionEnded" -> {
+                        if (call.arguments == true) RiderOnlineService.current?.expireSession()
+                        else stopService(Intent(this, RiderOnlineService::class.java))
+                        result.success(null)
                     }
                     "setEnabled" -> {
                         val enabled = call.arguments == true

@@ -28,4 +28,9 @@ class RiderPresence {
     if (!supported) return;
     try { await channel.invokeMethod<void>('dismiss', id); } catch (_) {}
   }
+
+  static Future<void> sessionEnded({required bool expired}) async {
+    if (!supported) return;
+    try { await channel.invokeMethod<void>('sessionEnded', expired); } catch (_) {}
+  }
 }

@@ -3,6 +3,8 @@ package com.rydo.captain
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
@@ -13,7 +15,6 @@ import android.widget.ImageView
 import kotlin.math.abs
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
-import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 
@@ -24,16 +25,22 @@ class RiderOverlay(private val context: Context) {
     private var blinking: ObjectAnimator? = null
     private val tone = OrderSound(context)
     private var offerId: String? = null
+    private var sessionExpired = false
     private val handler = Handler(Looper.getMainLooper())
     private val expire = Runnable { clearAlert() }
 
     fun alert(id: String?, duration: Int, sound: Boolean = true) {
-        if (id == null || duration <= 0) { clearAlert(); return }
+        if (id == null || duration <= 0 || sessionExpired) { clearAlert(); return }
         show()
         if (!sound) tone.stop()
         if (!enabled() || !allowed() || bubble == null || offerId == id) return
         clearAlert()
         offerId = id
+        bubble?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
+            setStroke((3 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.rgb(37, 99, 235))
+        }
         blinking = ObjectAnimator.ofFloat(bubble, "alpha", 1f, .25f, 1f).apply {
             this.duration = 650
             repeatCount = ValueAnimator.INFINITE
@@ -51,10 +58,28 @@ class RiderOverlay(private val context: Context) {
         handler.removeCallbacks(expire)
         blinking?.cancel(); blinking = null
         bubble?.alpha = 1f
+        applyIdleBorder()
         tone.stop()
         offerId = null
     }
     private val preferences = context.getSharedPreferences("rider_overlay", Context.MODE_PRIVATE)
+
+    fun setSessionExpired(value: Boolean) {
+        sessionExpired = value
+        clearAlert()
+        show()
+        applyIdleBorder()
+    }
+
+    private fun applyIdleBorder() {
+        bubble?.background = if (sessionExpired) GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
+            setStroke((3 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.rgb(220, 38, 38))
+        } else null
+        bubble?.contentDescription = if (sessionExpired) "Session expired. Open Pickus Rider to sign in."
+            else "Open Pickus Rider. Long press to hide floating logo."
+    }
 
     fun enabled() = preferences.getBoolean("enabled", true)
     fun allowed() = Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(context)
@@ -77,6 +102,8 @@ class RiderOverlay(private val context: Context) {
         }
         val view = ImageView(context).apply {
             setImageResource(R.mipmap.ic_launcher)
+            val inset = (4 * context.resources.displayMetrics.density).toInt()
+            setPadding(inset, inset, inset, inset)
             contentDescription = "Open Pickus Rider. Long press to hide floating logo."
             setOnClickListener {
                 tone.stop()
@@ -114,6 +141,7 @@ class RiderOverlay(private val context: Context) {
             }
         }
         try { windows.addView(view, params); bubble = view } catch (_: RuntimeException) { bubble = null }
+        applyIdleBorder()
     }
 
     fun hide() {

@@ -50,6 +50,8 @@ class RiderOnlineService : Service(), LocationListener {
     private var lastUploadedAt = 0L
     private val dismissed = ConcurrentHashMap.newKeySet<String>()
     private var activeOffer: String? = null
+    var sessionExpired = false
+        private set
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -81,6 +83,8 @@ class RiderOnlineService : Service(), LocationListener {
             clearOffer()
         }
         session = token
+        sessionExpired = false
+        overlay.setSessionExpired(false)
         apiUrl = base.trimEnd('/')
         try {
             val notification = notice("You're online. Listening for nearby orders.")
@@ -105,7 +109,7 @@ class RiderOnlineService : Service(), LocationListener {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
             else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder.setSmallIcon(R.drawable.ic_stat_pickus)
-            .setContentTitle("Pickus Rider • Online").setContentText(text)
+            .setContentTitle(if (sessionExpired) "Pickus Rider • Sign in required" else "Pickus Rider • Online").setContentText(text)
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE).build()
     }
@@ -144,6 +148,7 @@ class RiderOnlineService : Service(), LocationListener {
         overlay.show()
     }
     fun offer(id: String?, duration: Int) {
+        if (sessionExpired) return
         if (id != null && dismissed.contains(id)) { clearOffer(); return }
         activeOffer = id
         overlay.alert(id, duration, sound = !appVisible)
@@ -155,6 +160,17 @@ class RiderOnlineService : Service(), LocationListener {
     private fun clearOffer() {
         activeOffer = null
         overlay.alert(null, 0)
+    }
+
+    fun expireSession() {
+        generation++
+        session = ""
+        sessionExpired = true
+        latestLocation = null
+        locations.removeUpdates(this)
+        clearOffer()
+        overlay.setSessionExpired(true)
+        updateNotice("Session expired. Open Rider and sign in again. Orders are paused.")
     }
 
     private fun utc(millis: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
@@ -236,7 +252,8 @@ class RiderOnlineService : Service(), LocationListener {
         } catch (error: Exception) {
             main.post { if (generation == expectedGeneration) {
                 clearOffer()
-                if (error is ApiFailure && (error.code == 401 || error.code == 403)) stopSelf()
+                if (error is ApiFailure && error.code == 401) expireSession()
+                else if (error is ApiFailure && error.code == 403) stopSelf()
                 else updateNotice("Connection interrupted. Retrying nearby orders…")
             } }
         }
