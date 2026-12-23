@@ -46,6 +46,26 @@ class MemoryDynamo implements UnitTransport {
   close() {}
 }
 
+test("standalone reads do not queue behind the write lease; transactions still acquire it", async () => {
+  const transport = new MemoryDynamo();
+  const db = new DynamoDocumentClient(transport).asClient();
+  const role = await db.role.create({ data: { name: "Read test", permissions: [] } });
+  let acquired = 0;
+  const original = transport.acquire.bind(transport);
+  transport.acquire = async (owner, expires) => { acquired++; return original(owner, expires); };
+  transport.owner = "busy-writer";
+  transport.expires = Date.now() + 60000;
+  const rows = await db.role.findMany();
+  assert.equal(rows[0].id, role.id);
+  assert.equal(await db.role.count(), 1);
+  assert.equal(acquired, 0);
+  transport.owner = undefined;
+  await db.$transaction(async tx => tx.role.findMany());
+  assert.equal(acquired, 1);
+  await db.role.update({ where: { id: role.id }, data: { name: "Updated" } });
+  assert.equal(acquired, 2);
+});
+
 test("Dynamo document transactions preserve relations, uniqueness, rollback and sessions", async () => {
   const transport = new MemoryDynamo();
   const db = new DynamoDocumentClient(transport).asClient();

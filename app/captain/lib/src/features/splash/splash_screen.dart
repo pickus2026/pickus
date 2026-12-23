@@ -6,6 +6,7 @@ import '../../core/captain_locale.dart';
 import '../../core/captain_api.dart';
 import '../../core/splash_config.dart';
 import 'package:video_player/video_player.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../onboarding/onboarding_screen.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -31,7 +32,21 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _safetyTimer = Timer(const Duration(seconds: 30), _continue);
-    _startVideo();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!mounted || _leaving) return;
+      if (preferences.getBool('rider_splash_seen') == true) {
+        unawaited(_continue());
+        return;
+      }
+    } catch (_) {
+      // The regular splash remains available if preferences cannot be read.
+    }
+    if (mounted && !_leaving) unawaited(_startVideo());
   }
 
   Future<void> _startVideo() async {
@@ -106,7 +121,13 @@ class _SplashScreenState extends State<SplashScreen>
     _leaving = true;
     _safetyTimer?.cancel();
     _video?.pause();
-    final signedIn = await CaptainApi.instance.restoreSession();
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('rider_splash_seen', true);
+    } catch (_) {
+      // Continue into the app even if this one-time preference cannot be saved.
+    }
+    final signedIn = await CaptainApi.instance.restoreSession(validate: false);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(

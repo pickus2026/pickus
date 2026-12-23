@@ -5,6 +5,7 @@ import android.net.Uri
 import android.media.AudioManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Build
 import android.os.VibrationEffect
@@ -16,6 +17,24 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val riderOverlay by lazy { RiderOverlay(applicationContext) }
     private val orderTone by lazy { OrderSound(applicationContext) }
+
+    private fun requestOverlayPermission() {
+        AlertDialog.Builder(this)
+            .setTitle("Allow floating rider logo")
+            .setMessage("Show the rider logo over other apps while online and blink for new orders. On the next screen, select Pickus Rider and allow Display over other apps. Tap × on the logo anytime to hide it.")
+            .setPositiveButton("Open Settings") { _, _ ->
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) { RiderOnlineService.current?.setOverlayEnabled(false) }
+            }
+            .setNegativeButton("Not now") { _, _ ->
+                applicationContext.getSharedPreferences("rider_overlay", MODE_PRIVATE)
+                    .edit().putBoolean("enabled", false).apply()
+                RiderOnlineService.current?.setOverlayEnabled(false)
+            }
+            .show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,8 +79,7 @@ class MainActivity : FlutterActivity() {
                                 .putExtra("token", token).putExtra("apiUrl", apiUrl)
                             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
                             if (call.argument<Boolean>("requestPermission") == true && riderOverlay.enabled() && !riderOverlay.allowed()) {
-                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:$packageName")))
+                                requestOverlayPermission()
                             }
                             result.success(riderOverlay.enabled() && riderOverlay.allowed())
                         } catch (_: Exception) {
@@ -80,8 +98,7 @@ class MainActivity : FlutterActivity() {
                         RiderOnlineService.current?.setOverlayEnabled(enabled)
                         if (enabled && !riderOverlay.allowed()) {
                             try {
-                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:$packageName")))
+                                requestOverlayPermission()
                             } catch (_: Exception) {
                                 RiderOnlineService.current?.setOverlayEnabled(false)
                                 result.error("OVERLAY_SETTINGS", "Could not open overlay permission settings.", null)
@@ -95,6 +112,18 @@ class MainActivity : FlutterActivity() {
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rydo.captain/order_alert")
             .setMethodCallHandler { call, result ->
+                if (call.method == "success") {
+                    val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                    if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                        try {
+                            val tone = android.media.ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35)
+                            tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 220)
+                            android.os.Handler(mainLooper).postDelayed({ tone.release() }, 350)
+                        } catch (_: RuntimeException) { }
+                    }
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method == "stop") {
                     stopOrderAlert()
                     result.success(null)

@@ -12,6 +12,8 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.ImageView
+import android.widget.FrameLayout
+import android.widget.TextView
 import kotlin.math.abs
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
@@ -21,7 +23,8 @@ import android.os.Looper
 /** Online rider shortcut, owned by the foreground service across app screens. */
 class RiderOverlay(private val context: Context) {
     private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private var bubble: ImageView? = null
+    private var bubble: FrameLayout? = null
+    private var logo: ImageView? = null
     private var blinking: ObjectAnimator? = null
     private val tone = OrderSound(context)
     private var offerId: String? = null
@@ -36,12 +39,12 @@ class RiderOverlay(private val context: Context) {
         if (!enabled() || !allowed() || bubble == null || offerId == id) return
         clearAlert()
         offerId = id
-        bubble?.background = GradientDrawable().apply {
+        logo?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.TRANSPARENT)
             setStroke((3 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.rgb(37, 99, 235))
         }
-        blinking = ObjectAnimator.ofFloat(bubble, "alpha", 1f, .25f, 1f).apply {
+        blinking = ObjectAnimator.ofFloat(logo, "alpha", 1f, .25f, 1f).apply {
             this.duration = 650
             repeatCount = ValueAnimator.INFINITE
             start()
@@ -57,7 +60,7 @@ class RiderOverlay(private val context: Context) {
     private fun clearAlert() {
         handler.removeCallbacks(expire)
         blinking?.cancel(); blinking = null
-        bubble?.alpha = 1f
+        logo?.alpha = 1f
         applyIdleBorder()
         tone.stop()
         offerId = null
@@ -72,12 +75,12 @@ class RiderOverlay(private val context: Context) {
     }
 
     private fun applyIdleBorder() {
-        bubble?.background = if (sessionExpired) GradientDrawable().apply {
+        logo?.background = if (sessionExpired) GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.TRANSPARENT)
             setStroke((3 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.rgb(220, 38, 38))
         } else null
-        bubble?.contentDescription = if (sessionExpired) "Session expired. Open Pickus Rider to sign in."
+        logo?.contentDescription = if (sessionExpired) "Session expired. Open Pickus Rider to sign in."
             else "Open Pickus Rider. Long press to hide floating logo."
     }
 
@@ -90,7 +93,8 @@ class RiderOverlay(private val context: Context) {
 
     fun show() {
         if (!enabled() || !allowed() || bubble != null) return
-        val size = (60 * context.resources.displayMetrics.density).toInt()
+        val density = context.resources.displayMetrics.density
+        val size = (80 * density).toInt()
         @Suppress("DEPRECATION")
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else WindowManager.LayoutParams.TYPE_PHONE
@@ -100,7 +104,8 @@ class RiderOverlay(private val context: Context) {
             x = 16
             y = context.resources.displayMetrics.heightPixels / 3
         }
-        val view = ImageView(context).apply {
+        val view = FrameLayout(context)
+        val image = ImageView(context).apply {
             setImageResource(R.mipmap.ic_launcher)
             val inset = (4 * context.resources.displayMetrics.density).toInt()
             setPadding(inset, inset, inset, inset)
@@ -113,13 +118,24 @@ class RiderOverlay(private val context: Context) {
             }
             setOnLongClickListener { setEnabled(false); true }
         }
+        view.addView(image, FrameLayout.LayoutParams((60 * density).toInt(), (60 * density).toInt(), Gravity.BOTTOM or Gravity.LEFT))
+        val close = TextView(context).apply {
+            text = "×"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = "Hide floating rider logo"
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(31, 41, 55)) }
+            setOnClickListener { setEnabled(false) }
+        }
+        view.addView(close, FrameLayout.LayoutParams((32 * density).toInt(), (32 * density).toInt(), Gravity.TOP or Gravity.RIGHT))
         var downX = 0f
         var downY = 0f
         var startX = 0
         var startY = 0
         var dragged = false
         val slop = ViewConfiguration.get(context).scaledTouchSlop
-        view.setOnTouchListener { _, event ->
+        image.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX; downY = event.rawY
@@ -129,7 +145,7 @@ class RiderOverlay(private val context: Context) {
                 MotionEvent.ACTION_MOVE -> {
                     if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) dragged = true
                     if (dragged && bubble != null) {
-                        view.cancelLongPress()
+                        image.cancelLongPress()
                         params.x = (startX + event.rawX - downX).toInt().coerceIn(0, (context.resources.displayMetrics.widthPixels - size).coerceAtLeast(0))
                         params.y = (startY + event.rawY - downY).toInt().coerceIn(0, (context.resources.displayMetrics.heightPixels - size).coerceAtLeast(0))
                         try { windows.updateViewLayout(view, params) } catch (_: RuntimeException) { hide() }
@@ -140,7 +156,7 @@ class RiderOverlay(private val context: Context) {
                 else -> false
             }
         }
-        try { windows.addView(view, params); bubble = view } catch (_: RuntimeException) { bubble = null }
+        try { windows.addView(view, params); bubble = view; logo = image } catch (_: RuntimeException) { bubble = null; logo = null }
         applyIdleBorder()
     }
 
@@ -148,6 +164,7 @@ class RiderOverlay(private val context: Context) {
         clearAlert()
         val view = bubble ?: return
         bubble = null
+        logo = null
         try { windows.removeView(view) } catch (_: RuntimeException) { }
     }
 }

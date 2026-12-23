@@ -58,12 +58,14 @@ class CaptainApi {
   static final instance = CaptainApi._();
   static const _sessionStorage = FlutterSecureStorage();
   static const _sessionKey = 'rider_session_token';
+  static const _profileStatusKey = 'rider_profile_status';
   static const baseUrl = String.fromEnvironment(
     'CAPTAIN_API_URL',
     defaultValue: 'https://pickus-production.up.railway.app',
   );
 
   String? token;
+  Map<String, dynamic>? lastProfile;
 
   Future<void> saveSession(String? value) async {
     if (value == null || value.isEmpty) {
@@ -73,11 +75,14 @@ class CaptainApi {
     await _sessionStorage.write(key: _sessionKey, value: value);
     await RiderPresence.sessionEnded(expired: false);
     token = value;
+    lastProfile = null;
+    await _sessionStorage.delete(key: _profileStatusKey);
     unawaited(PushNotifications.instance.sync());
   }
 
   Future<void> clearSession({bool expired = false}) async {
     token = null;
+    lastProfile = null;
     await RiderPresence.sessionEnded(expired: expired);
     availabilityChanges.value = false;
     await RiderPresence.update(online: false, session: null, apiUrl: baseUrl);
@@ -85,19 +90,23 @@ class CaptainApi {
     currentPosition.value = null;
     currentOrderId = null;
     try {
+      completedDelivery = null;
       await _sessionStorage.delete(key: _sessionKey);
+      await _sessionStorage.delete(key: _profileStatusKey);
     } catch (_) {
       // The in-memory session must still be cleared if storage is unavailable.
     }
   }
 
-  Future<bool> restoreSession() async {
+  Future<bool> restoreSession({bool validate = true}) async {
     try {
       final saved = await _sessionStorage.read(key: _sessionKey);
       if (saved == null || saved.isEmpty) return false;
       token = saved;
+      final savedStatus = await _sessionStorage.read(key: _profileStatusKey);
+      lastProfile = savedStatus == null ? null : {'kyc': {'status': savedStatus}};
       unawaited(PushNotifications.instance.sync());
-      await profile();
+      if (validate) await profile();
       return token != null;
     } on CaptainApiException catch (error) {
       if (error.statusCode == 401) return false;
@@ -227,13 +236,31 @@ class CaptainApi {
   }
 
   String? currentOrderId;
+  Map<String, dynamic>? completedDelivery;
   bool get enabled => baseUrl.isNotEmpty;
+  final _pendingReads = <String, Future<dynamic>>{};
 
   Future<dynamic> request(
     String method,
     String path, [
     Map<String, dynamic>? data,
   ]) async {
+    if (method != 'GET') return _requestWithRetry(method, path, data);
+    final key = '${token ?? ''}:$path';
+    final existing = _pendingReads[key];
+    if (existing != null) return existing;
+    final work = _requestWithRetry(method, path, data);
+    _pendingReads[key] = work;
+    try {
+      return await work;
+    } finally {
+      if (identical(_pendingReads[key], work)) _pendingReads.remove(key);
+    }
+  }
+
+  Future<dynamic> _requestWithRetry(
+    String method, String path, Map<String, dynamic>? data,
+  ) async {
     final session = token;
     try {
       return await _requestOnce(method, path, data);
@@ -255,6 +282,7 @@ class CaptainApi {
     Map<String, dynamic>? data,
   ]) async {
     if (!enabled) return null;
+    final requestSession = token;
     final response = http.Request(method, Uri.parse('$baseUrl/api/v1$path'));
     response.headers['accept'] = 'application/json';
     if (token != null) response.headers['authorization'] = 'Bearer $token';
@@ -277,7 +305,7 @@ class CaptainApi {
             statusCode: result.statusCode >= 400 ? result.statusCode : 502);
       }
       if (result.statusCode >= 400) {
-        if (result.statusCode == 401) {
+        if (result.statusCode == 401 && token == requestSession) {
           await clearSession(expired: true);
         }
         throw CaptainApiException(
@@ -458,6 +486,16 @@ class CaptainApi {
 
   Future<Map<String, dynamic>?> profile() async {
     final result = (await request('GET', '/captain/me')) as Map<String, dynamic>?;
+    lastProfile = result;
+    final status = result?['kyc'];
+    if (status is Map && status['status'] is String) {
+      try {
+        await _sessionStorage.write(key: _profileStatusKey,
+            value: status['status'] as String);
+      } catch (_) {
+        // Profile remains available when local cache storage fails.
+      }
+    }
     if (result?['online'] is bool) availabilityChanges.value = result!['online'] == true;
     return result;
   }
@@ -542,18 +580,52 @@ class CaptainApi {
         as Map<String, dynamic>?;
   }
 
+  String? _routeSession;
+  final _routeCache = <String, ({DateTime at, Position origin, Map<String, dynamic> route})>{};
+
   Future<Map<String, dynamic>> drivingRoute(
     String orderId, {
     bool pickup = true,
+    Position? position,
   }) async {
-    await syncDispatchLocation(force: true);
-    return Map<String, dynamic>.from(
+    final session = token;
+    if (_routeSession != session) {
+      _routeSession = session;
+      _routeCache.clear();
+    }
+    bool fresh(Position? point) => point != null &&
+        point.accuracy.isFinite && point.accuracy >= 0 && point.accuracy <= 200 &&
+        DateTime.now().difference(point.timestamp).inMilliseconds >= -10000 &&
+        DateTime.now().difference(point.timestamp).inSeconds <= 15;
+    final origin = fresh(position) ? position! : fresh(currentPosition.value)
+        ? currentPosition.value! : await readCaptainPosition();
+    final key = '$orderId/${pickup ? 'pickup' : 'delivery'}';
+    final cached = _routeCache[key];
+    if (cached != null && DateTime.now().difference(cached.at).inSeconds < 25 &&
+        Geolocator.distanceBetween(origin.latitude, origin.longitude,
+            cached.origin.latitude, cached.origin.longitude) <= 50) {
+      return Map<String, dynamic>.from(cached.route);
+    }
+    if (session != token) throw const CaptainApiException('Session changed. Reopen this delivery.');
+    // Navigation already has a GPS reading; avoid another dispatch/GPS cycle.
+    await request('PUT', '/captain/location', {
+      'latitude': origin.latitude, 'longitude': origin.longitude,
+      'accuracy': origin.accuracy, 'capturedAt': origin.timestamp.toUtc().toIso8601String(),
+    });
+    if (session != token) throw const CaptainApiException('Session changed. Reopen this delivery.');
+    currentPosition.value = origin;
+    final route = Map<String, dynamic>.from(
       await request(
             'GET',
             '/orders/$orderId/route?stop=${pickup ? 'pickup' : 'delivery'}',
           )
           as Map,
     );
+    if (session == token) {
+      if (_routeCache.length >= 16) _routeCache.remove(_routeCache.keys.first);
+      _routeCache[key] = (at: DateTime.now(), origin: origin, route: route);
+    }
+    return route;
   }
 
   Future<void> _restoreActiveOrderId() async {
@@ -602,10 +674,13 @@ class CaptainApi {
         );
       }
     }
-    await request(
+    final result = await request(
       'POST',
       '/orders/$currentOrderId/actions/$action',
       data ?? {},
     );
+    if (action == 'delivered' && result is Map) {
+      completedDelivery = Map<String, dynamic>.from(result);
+    }
   }
 }

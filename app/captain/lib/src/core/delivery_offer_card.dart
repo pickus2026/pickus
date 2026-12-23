@@ -97,9 +97,13 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
   Widget build(BuildContext context) {
     final pickup = widget.order['store'] as Map? ?? {};
     final dropoff = widget.order['customer'] as Map? ?? {};
-    final km =
-        widget.order['deliveryRouteKm'] as num? ??
-        widget.order['pickupKm'] as num?;
+    num? distance(dynamic value) {
+      final parsed = value is num ? value : num.tryParse('$value');
+      return parsed != null && parsed.isFinite && parsed >= 0 ? parsed : null;
+    }
+    final roadKm = distance(widget.order['deliveryRouteKm']);
+    final km = roadKm ?? distance(widget.order['deliveryKm']);
+    final estimated = roadKm == null && widget.order['deliveryDistanceSource'] != 'road_route';
     final seconds = _seconds;
     final countdown =
         '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
@@ -273,15 +277,22 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                       color: Color(0xFF119EFF),
                       size: 26,
                     ),
-                    Text(
-                      km == null
-                          ? 'Route pending'
-                          : '${km.toStringAsFixed(1)} km',
-                      style: TextStyle(
-                        fontSize: km == null ? 13 : 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                    Expanded(child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text('Delivery distance',
+                            style: TextStyle(fontSize: 10, color: Color(0xFF59617A))),
+                        FittedBox(fit: BoxFit.scaleDown, child: Text(
+                          km == null
+                              ? 'Distance unavailable'
+                              : '${estimated ? 'Approx. ' : ''}${km.toStringAsFixed(km < 1 ? 3 : 1)} km',
+                          style: TextStyle(
+                            fontSize: km == null || estimated ? 12 : 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )),
+                      ],
+                    )),
                     Container(
                       width: 1,
                       height: 24,

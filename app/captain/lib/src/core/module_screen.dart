@@ -1,3 +1,4 @@
+import 'accept_order_slider.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'field_validation.dart';
@@ -1318,48 +1319,11 @@ class _ModuleScreenState extends State<ModuleScreen> {
             ),
           ),
           const SizedBox(height: 25),
-          GestureDetector(
-            onHorizontalDragEnd: (details) {
-              if ((details.primaryVelocity ?? 0) > 300) _acceptOrder();
-            },
-            child: Container(
-              height: 58,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF00C6AD), Color(0xFF003C83)],
-                ),
-                borderRadius: BorderRadius.circular(32),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 55,
-                    height: 55,
-                    margin: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.keyboard_double_arrow_right,
-                      color: green,
-                    ),
-                  ),
-                  const Expanded(
-                    child: CaptainText(
-                      'Swipe Right to Accept',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 40),
-                ],
-              ),
-            ),
+          AcceptOrderSlider(
+            key: ValueKey(order['id']),
+            enabled: secondsRemaining > 0 && online,
+            busy: acceptingOrder,
+            onAccept: _acceptOrder,
           ),
           Center(
             child: TextButton(

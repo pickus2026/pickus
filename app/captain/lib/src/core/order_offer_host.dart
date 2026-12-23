@@ -56,6 +56,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
     WidgetsBinding.instance.addObserver(this);
     api.availabilityChanges.addListener(_syncPresence);
     _syncPresence();
+    unawaited(poll(refreshLocation: true));
     timer = Timer.periodic(const Duration(seconds: 2), (_) => poll());
   }
 
@@ -97,7 +98,9 @@ class _OrderOfferHostState extends State<OrderOfferHost>
     polling = true;
     final session = api.token;
     try {
-      if (foreground) await api.syncDispatchLocation(force: refreshLocation);
+      // GPS refresh can take several seconds. Fetch offers using the last
+      // uploaded location while the refresh proceeds independently.
+      unawaited(api.syncDispatchLocation(force: refreshLocation));
       final orders = await api.loadAvailableOrders();
       if (!mounted || accepting || session != api.token) return;
       final valid = orders.where(
@@ -110,13 +113,13 @@ class _OrderOfferHostState extends State<OrderOfferHost>
           .where((o) => !minimizedOrders.contains(o['id']))
           .firstOrNull;
       if (!foreground) return;
-      await _notifyOverlay(next);
       setState(() {
         if (offer?['id'] != next?['id']) {
           error = null;
         }
         offer = next;
       });
+      unawaited(_notifyOverlay(next));
       if (next == null || !foreground) {
         silence();
       } else if (soundingOffer != next['id']) {

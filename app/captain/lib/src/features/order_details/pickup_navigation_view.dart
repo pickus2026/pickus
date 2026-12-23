@@ -86,12 +86,21 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
             200;
   }
 
-  Future<void> refreshArrivalLocation() async {
-    if (checkingLocation) return;
+  Future<void>? _arrivalRefresh;
+  Future<void> refreshArrivalLocation() {
+    return _arrivalRefresh ??= _readArrivalLocation().whenComplete(() => _arrivalRefresh = null);
+  }
+
+  Future<void> _readArrivalLocation() async {
     checkingLocation = true;
     try {
+      final recent = CaptainApi.instance.currentPosition.value;
+      final age = recent == null ? null : DateTime.now().difference(recent.timestamp).inMilliseconds;
       final position =
-          await (widget.positionReader?.call() ?? readCaptainPosition());
+          await (widget.positionReader?.call() ??
+              (recent != null && age! >= -10000 && age <= 10000 &&
+                  recent.accuracy.isFinite && recent.accuracy >= 0 && recent.accuracy <= 200
+                  ? Future.value(recent) : readCaptainPosition()));
       if (!mounted) return;
       setState(() {
         arrivalPosition = position;
@@ -169,9 +178,14 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
     }
     setState(() => loadingRoute = true);
     try {
+      await refreshArrivalLocation();
+      if (!mounted) return;
+      final position = arrivalPosition;
+      if (position == null) throw StateError('Enable precise GPS to load the road route.');
       final route = await CaptainApi.instance.drivingRoute(
         widget.orderId,
         pickup: widget.pickup,
+        position: position,
       );
       final points = _decodePolyline('${route['encodedPolyline'] ?? ''}');
       if (points.isEmpty) throw StateError('No road route found');

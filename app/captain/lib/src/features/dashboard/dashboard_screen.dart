@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/captain_api.dart';
 import '../../core/captain_tabs.dart';
+import 'application_submitted_screen.dart';
+import '../login/login_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -28,24 +30,32 @@ class _ApprovalGateState extends State<_ApprovalGate> {
   @override
   Widget build(BuildContext context) {
     if (CaptainApi.instance.token == null) {
-      return const CaptainTabs(initialTab: CaptainTab.home);
+      return const LoginScreen();
     }
     return FutureBuilder<Map<String, dynamic>?>(
       future: _profile,
+      initialData: CaptainApi.instance.lastProfile,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
+        final profile = snapshot.data ?? CaptainApi.instance.lastProfile;
+        if (snapshot.connectionState != ConnectionState.done && profile == null) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
         if (snapshot.hasError) {
-          return _ApplicationStatus(
-            title: 'Unable to check application status',
-            message: 'Check your connection and try again.',
-            onRefresh: _refresh,
-          );
+          if (CaptainApi.instance.token == null) return const LoginScreen();
+          if (profile == null) {
+            return _ApplicationStatus(
+              title: 'Unable to check application status',
+              message: 'Check your connection and try again.',
+              onRefresh: _refresh,
+            );
+          }
         }
-        final status = (snapshot.data?['kyc'] as Map?)?['status'];
+        final status = (profile?['kyc'] as Map?)?['status'];
         if (status == 'approved') {
           return const CaptainTabs(initialTab: CaptainTab.home);
+        }
+        if (status == 'submitted') {
+          return ApplicationSubmittedScreen(onCheckStatus: _refresh);
         }
         return _ApplicationStatus(
           title: status == 'rejected'

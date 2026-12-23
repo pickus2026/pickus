@@ -23,16 +23,20 @@ class DeferredOperation implements PromiseLike<any> {
   constructor(
     readonly run: (session: DocumentSession) => Promise<any>,
     private root: DynamoDocumentClient,
+    private readOnly = false,
   ) {}
   [operation] = true;
   then(onfulfilled?: any, onrejected?: any) {
-    return this.root.transaction(this.run).then(onfulfilled, onrejected);
+    return this.execute().then(onfulfilled, onrejected);
   }
   catch(onrejected: any) {
     return this.then(undefined, onrejected);
   }
   finally(callback: () => void) {
-    return this.root.transaction(this.run).finally(callback);
+    return this.execute().finally(callback);
+  }
+  private execute() {
+    return this.readOnly ? this.root.read(this.run) : this.root.transaction(this.run);
   }
 }
 
@@ -169,6 +173,11 @@ export class DynamoDocumentClient {
       timeout,
     );
   }
+  async read(action: (session: DocumentSession) => Promise<any>) {
+    await this.connect();
+    const session = new DocumentSession(this.transport, this.decode, this.encode);
+    return this.hydrate(await action(session));
+  }
   private delegate(session?: DocumentSession): any {
     const delegates = new Map(
       datastoreModels.map((model) => [
@@ -184,6 +193,8 @@ export class DynamoDocumentClient {
                   : new DeferredOperation(
                       (unit) => unit.execute(model.name, method, args),
                       this,
+                      ["findMany", "findFirst", "findUnique", "findUniqueOrThrow",
+                        "findFirstOrThrow", "count", "groupBy"].includes(method),
                     ),
           },
         ),

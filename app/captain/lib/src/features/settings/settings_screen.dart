@@ -358,7 +358,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       'Floating rider logo',
                       Icons.picture_in_picture_alt,
                       subtitle:
-                          'Show while online, including over other apps. Blinks for new orders.',
+                          'Show over other apps while online. Tap × on the logo to hide; enable here to show again.',
                       trailing: Switch(
                         value: floatingLogo,
                         onChanged: busy ? null : _setOverlay,

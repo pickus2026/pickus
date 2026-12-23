@@ -20,6 +20,7 @@ void main() {
     await http.runWithClient(() async {
       expect(await api.restoreSession(), isTrue);
       expect(api.token, 'saved-token');
+      expect((api.lastProfile?['kyc'] as Map?)?['status'], 'approved');
       await api.clearSession();
       expect(await api.restoreSession(), isFalse);
       expect(api.token, isNull);
@@ -39,6 +40,24 @@ void main() {
       expect(await api.restoreSession(), isFalse);
     }, () => MockClient((_) async =>
         http.Response(jsonEncode({'error': 'Session expired'}), 401)));
+  });
+
+  test('returning launch restores the last screen without waiting for profile', () async {
+    await api.saveSession('returning-token');
+    await http.runWithClient(() => api.profile(), () => MockClient((_) async =>
+        http.Response(jsonEncode({'online': false, 'kyc': {'status': 'submitted'}}), 200)));
+    api.token = null;
+    api.lastProfile = null;
+    var requests = 0;
+    await http.runWithClient(() async {
+      expect(await api.restoreSession(validate: false), isTrue);
+      expect((api.lastProfile?['kyc'] as Map?)?['status'], 'submitted');
+      expect(requests, 0);
+      await api.clearSession();
+    }, () => MockClient((_) async {
+      requests++;
+      return http.Response('{}', 200);
+    }));
   });
 
   test('expiry keeps a red warning while explicit logout clears the overlay', () async {

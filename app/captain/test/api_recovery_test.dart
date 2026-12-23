@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:captain/src/core/captain_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -6,6 +7,36 @@ import 'package:http/testing.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final api = CaptainApi.instance;
+
+  test('simultaneous screen and polling reads share a request without caching later refreshes', () async {
+    var calls = 0;
+    final gate = Completer<void>();
+    await http.runWithClient(() async {
+      final a = api.request('GET', '/dashboard');
+      final b = api.request('GET', '/dashboard');
+      gate.complete();
+      await Future.wait([a, b]);
+      expect(calls, 1);
+      await api.request('GET', '/dashboard');
+      expect(calls, 2);
+    }, () => MockClient((_) async {
+      calls++;
+      await gate.future;
+      return http.Response('{}', 200);
+    }));
+  });
+
+  test('late unauthorized response cannot sign out a new session', () async {
+    api.token = 'old-session';
+    await http.runWithClient(() async {
+      await expectLater(api.request('GET', '/captain/me'), throwsA(isA<CaptainApiException>()));
+      expect(api.token, 'new-session');
+    }, () => MockClient((_) async {
+      api.token = 'new-session';
+      return http.Response('{"error":"Session expired"}', 401);
+    }));
+    api.token = null;
+  });
 
   test('read recovers from gateway HTML without clearing session', () async {
     api.token = 'recovery-session';

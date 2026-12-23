@@ -96,4 +96,29 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('far offer shows the quoted road distance', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: DeliveryOfferCard(
+          order: {
+            'id': 'far-offer',
+            'deliveryRouteKm': 38.75,
+            'deliveryKm': 12.0,
+            'deliveryDistanceSource': 'road_route',
+            'expiresAt': DateTime.now()
+                .add(const Duration(minutes: 1))
+                .toIso8601String(),
+          },
+          onAccept: () {},
+          onMinimize: () {},
+          onReject: () {},
+        ),
+      ),
+    ));
+    expect(find.text('Delivery distance'), findsOneWidget);
+    expect(find.text('38.8 km'), findsOneWidget);
+    expect(find.text('12.0 km'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

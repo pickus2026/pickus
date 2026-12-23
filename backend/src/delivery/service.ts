@@ -24,6 +24,7 @@ export function captainOrder(o: Order) {
     customer: ['picked_up', 'at_delivery', 'delivered', 'failed', 'return_requested', 'returned'].includes(o.status) ? drop : o.status === 'requested' ? { area: drop.area } : {},
     items: 1, fee: o.quote.captainFeePaise / 100, incentive: o.quote.incentivePaise / 100, paymentMode: o.environment === 'test' && o.externalOrderId.startsWith('demo:') ? ((o.pickup as Record<string, unknown>).demoPaymentMode ?? 'PREPAID') : 'PREPAID', proofMode: 'photo',
     deliveryKm: o.quote.distanceMeters / 1000,
+    deliveryDistanceSource: o.quote.distanceSource,
     deliveryRouteKm: o.quote.distanceSource === 'road_route' ? o.quote.distanceMeters / 1000 : null,
     estimatedMinutes: Math.ceil(o.quote.durationSeconds / 60), createdAt: o.createdAt, expiresAt: o.assignmentDeadline,
     events: o.events.filter(e => e.type !== 'rider_location').map(e => ({ status: (e.payload as any).internalStatus, at: e.createdAt.toISOString() })), failureReason: o.failureReason,
