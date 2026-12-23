@@ -5,9 +5,9 @@ export default function Page() {
     <Guard permission="notifications.create">
       <div className="stack">
         <div>
-          <h1>Create notification</h1>
+          <h1>Send notification</h1>
           <p className="muted">
-            Prepare a campaign, preview it and save it for review.
+            Enter the message, then send it now or schedule it for later.
           </p>
         </div>
         <CampaignForm />

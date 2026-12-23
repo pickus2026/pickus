@@ -166,14 +166,32 @@ export function captainRoutes(
   }).strict();
   r.post("/captain/devices/register-token", async (req, res) => {
     const body = deviceInput.parse(req.body);
-    const account = await db.mobileAccount.findUnique({ where: { firebaseUid: owner(req).firebaseUid } });
-    if (!account?.active || account.application !== "CAPTAIN") throw new HttpError(403, "Rider notification identity is unavailable");
-    await db.deviceToken.upsert({
-      where: { token: body.token },
-      create: { ...body, accountId: account.id },
-      update: { platform: body.platform, accountId: account.id, active: true },
+    const notificationsEnabled = await db.$transaction(async (tx) => {
+      const rider = owner(req);
+      let account = await tx.mobileAccount.findUnique({ where: { firebaseUid: rider.firebaseUid } });
+      if (!account) account = await tx.mobileAccount.create({ data: {
+        id: rider.id, firebaseUid: rider.firebaseUid, application: "CAPTAIN",
+        externalId: rider.id, city: rider.city,
+      } });
+      if (!account.active || account.application !== "CAPTAIN" ||
+          (account.externalId && account.externalId !== rider.id))
+        throw new HttpError(403, "Rider notification identity is unavailable");
+      // Reconcile the rider's saved preference with the notification audience.
+      // Explicit opt-outs remain off, even when Android notification access is on.
+      const preference = object(rider.settings).notifications;
+      if (typeof preference === "boolean" && account.promotionalOptIn !== preference) {
+        account = await tx.mobileAccount.update({
+          where: { id: account.id }, data: { promotionalOptIn: preference },
+        });
+      }
+      await tx.deviceToken.upsert({
+        where: { token: body.token },
+        create: { ...body, accountId: account.id, active: true },
+        update: { platform: body.platform, accountId: account.id, active: true },
+      });
+      return account.promotionalOptIn === true;
     });
-    res.json({ ok: true });
+    res.json({ ok: true, notificationsEnabled });
   });
   r.delete("/captain/devices/register-token", async (req, res) => {
     const body = z.object({ token: z.string().trim().min(20).max(4096) }).strict().parse(req.body);

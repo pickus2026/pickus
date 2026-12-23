@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'captain_location.dart';
 import 'push_notifications.dart';
+import 'rider_presence.dart';
 import 'session_storage_init.dart'
     if (dart.library.js_interop) 'session_storage_init_web.dart';
 
@@ -75,8 +76,10 @@ class CaptainApi {
   }
 
   Future<void> clearSession() async {
-    await PushNotifications.instance.unregister();
     token = null;
+    availabilityChanges.value = false;
+    await RiderPresence.update(online: false, session: null, apiUrl: baseUrl);
+    await PushNotifications.instance.unregister();
     currentPosition.value = null;
     currentOrderId = null;
     try {
@@ -158,6 +161,9 @@ class CaptainApi {
       try {
         final config = await request('GET', '/captain/dispatch') as Map;
         if (session != token) return;
+        if (!goingOnline && config['online'] is bool) {
+          availabilityChanges.value = config['online'] == true;
+        }
         if (!goingOnline && config['online'] != true) {
           locationStatus.value = null;
           _locationFailed = false;
@@ -214,6 +220,7 @@ class CaptainApi {
   final _rejectedOrders = <String>{};
   void rejectOrder(String id) {
     _rejectedOrders.add(id);
+    unawaited(RiderPresence.dismiss(id));
     playOrderDecision(false);
   }
 
@@ -349,6 +356,8 @@ class CaptainApi {
     if (online) await syncDispatchLocation(force: true, goingOnline: true);
     await request('PATCH', '/captain/availability', {'online': online});
     availabilityChanges.value = online;
+    await RiderPresence.update(online: online, session: token, apiUrl: baseUrl,
+        requestPermission: online);
     if (!online) locationStatus.value = null;
   }
 
@@ -405,8 +414,11 @@ class CaptainApi {
         as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>?> profile() async =>
-      (await request('GET', '/captain/me')) as Map<String, dynamic>?;
+  Future<Map<String, dynamic>?> profile() async {
+    final result = (await request('GET', '/captain/me')) as Map<String, dynamic>?;
+    if (result?['online'] is bool) availabilityChanges.value = result!['online'] == true;
+    return result;
+  }
 
   Future<Map<String, dynamic>?> updateProfile(
     Map<String, dynamic> changes,
@@ -474,6 +486,7 @@ class CaptainApi {
     await syncDispatchLocation(force: true);
     await request('POST', '/orders/$orderId/actions/accepted', {});
     currentOrderId = orderId;
+    unawaited(RiderPresence.dismiss(orderId));
     playOrderDecision(true);
   }
 

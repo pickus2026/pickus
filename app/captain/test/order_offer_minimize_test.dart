@@ -14,6 +14,13 @@ void main() {
   for (final screen in ['dashboard', 'order_request']) {
     testWidgets('minimized offer stays available on $screen', (tester) async {
       const location = MethodChannel('flutter.baseflow.com/geolocator');
+      const overlay = MethodChannel('com.rydo.captain/overlay');
+      final overlayCalls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(overlay, (call) async {
+            overlayCalls.add(call);
+            return call.method == 'setOnline' ? true : null;
+          });
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(location, (call) async {
             if (call.method == 'isLocationServiceEnabled') return true;
@@ -23,9 +30,13 @@ void main() {
       final api = CaptainApi.instance;
       api.token = 'minimize-$screen';
       api.currentOrderId = null;
+      api.availabilityChanges.value = true;
       addTearDown(() {
         api.token = null;
         api.currentOrderId = null;
+        api.availabilityChanges.value = null;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(overlay, null);
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(location, null);
       });
@@ -54,7 +65,7 @@ void main() {
         }
         // Location updates are covered separately; keep this test about offers.
         if (path == '/api/v1/captain/dispatch') {
-          return http.Response('{"online":false}', 200);
+          return http.Response('{}', 200);
         }
         return http.Response('{}', 200);
       });
@@ -76,6 +87,8 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
         expect(find.byType(DeliveryOfferCard), findsOneWidget);
+        expect(overlayCalls.any((call) => call.method == 'offer' &&
+            call.arguments['id'] == 'offer-1' && call.arguments['duration'] > 30000), isTrue);
         await tester.ensureVisible(find.text('Minimize'));
         await tester.tap(find.text('Minimize'));
         await tester.pump();

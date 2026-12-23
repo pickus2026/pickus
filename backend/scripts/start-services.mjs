@@ -32,7 +32,9 @@ export function startServices({ spawnProcess = spawn, host = process, graceMs = 
   host.on('SIGTERM', onTerm);
   host.on('SIGINT', onInt);
 
-  for (const name of ['index.js', 'delivery/worker.js']) {
+  const services = ['index.js', 'delivery/worker.js'];
+  if (host.env.FIREBASE_ENABLED === 'true') services.push('notifications/worker.js');
+  for (const name of services) {
     if (stopping) break;
     try {
       const child = spawnProcess(host.execPath, [fileURLToPath(new URL(`../dist/${name}`, import.meta.url))], {

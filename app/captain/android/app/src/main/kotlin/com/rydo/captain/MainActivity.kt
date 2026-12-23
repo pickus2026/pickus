@@ -34,18 +34,49 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "status" -> result.success(riderOverlay.enabled() && riderOverlay.allowed())
                     "offer" -> {
-                        riderOverlay.alert(call.argument<String>("id"), call.argument<Int>("duration") ?: 0)
+                        RiderOnlineService.current?.offer(call.argument<String>("id"), call.argument<Int>("duration") ?: 0)
                         result.success(null)
+                    }
+                    "dismiss" -> {
+                        (call.arguments as? String)?.let { RiderOnlineService.current?.dismiss(it) }
+                        result.success(null)
+                    }
+                    "setOnline" -> {
+                        if (call.argument<Boolean>("online") != true) {
+                            stopService(Intent(this, RiderOnlineService::class.java))
+                            result.success(true)
+                            return@setMethodCallHandler
+                        }
+                        val token = call.argument<String>("token")
+                        val apiUrl = call.argument<String>("apiUrl")
+                        if (token.isNullOrBlank() || apiUrl.isNullOrBlank()) {
+                            result.error("ONLINE_SESSION", "Sign in before enabling online alerts.", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val intent = Intent(this, RiderOnlineService::class.java)
+                                .putExtra("token", token).putExtra("apiUrl", apiUrl)
+                            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                            if (call.argument<Boolean>("requestPermission") == true && riderOverlay.enabled() && !riderOverlay.allowed()) {
+                                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")))
+                            }
+                            result.success(riderOverlay.enabled() && riderOverlay.allowed())
+                        } catch (_: Exception) {
+                            result.error("ONLINE_ALERTS", "Could not start online alerts. Check location permission.", null)
+                        }
                     }
                     "setEnabled" -> {
                         val enabled = call.arguments == true
-                        riderOverlay.setEnabled(enabled)
+                        applicationContext.getSharedPreferences("rider_overlay", MODE_PRIVATE)
+                            .edit().putBoolean("enabled", enabled).apply()
+                        RiderOnlineService.current?.setOverlayEnabled(enabled)
                         if (enabled && !riderOverlay.allowed()) {
                             try {
                                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                     Uri.parse("package:$packageName")))
                             } catch (_: Exception) {
-                                riderOverlay.setEnabled(false)
+                                RiderOnlineService.current?.setOverlayEnabled(false)
                                 result.error("OVERLAY_SETTINGS", "Could not open overlay permission settings.", null)
                                 return@setMethodCallHandler
                             }
@@ -133,19 +164,25 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        riderOverlay.hide()
         stopOrderAlert()
         super.onDestroy()
     }
 
     override fun onStart() {
         super.onStart()
-        riderOverlay.hide()
+        RiderOnlineService.appVisible = true
+        RiderOnlineService.current?.foreground(true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        RiderOnlineService.current?.refreshOverlay()
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isFinishing && !isChangingConfigurations) riderOverlay.show()
+        RiderOnlineService.appVisible = false
+        RiderOnlineService.current?.foreground(false)
     }
 
     private fun stopOrderAlert() {

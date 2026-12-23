@@ -226,6 +226,11 @@ class _DocumentPageState extends State<_DocumentPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
+                  leading: const Icon(Icons.photo_camera_outlined),
+                  title: const Text('Take photo with camera'),
+                  onTap: () => Navigator.pop(sheet, 'camera'),
+                ),
+                ListTile(
                   leading: const Icon(Icons.photo_library_outlined),
                   title: const Text('Choose from gallery'),
                   onTap: () => Navigator.pop(sheet, 'gallery'),
@@ -241,10 +246,12 @@ class _DocumentPageState extends State<_DocumentPage> {
         );
         if (!mounted || source == null) return;
       }
-      final file = widget.index == 3
+      final file = source == 'camera'
           ? await ImagePicker().pickImage(
               source: ImageSource.camera,
-              preferredCameraDevice: CameraDevice.front,
+              preferredCameraDevice: widget.index == 3
+                  ? CameraDevice.front
+                  : CameraDevice.rear,
               imageQuality: 85,
               requestFullMetadata: false,
             )

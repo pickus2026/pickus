@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'captain_api.dart';
 import 'order_alert.dart';
 import 'delivery_offer_card.dart';
+import 'rider_presence.dart';
 import 'dart:ui' show ImageFilter;
 
 /// Foreground offers remain visible above every screen without stacking dialogs.
@@ -31,27 +31,21 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   final minimizedOrders = <String>{};
   String? soundingOffer;
   static const _overlay = MethodChannel('com.rydo.captain/overlay');
-  String? _backgroundOffer;
-  Future<bool> _overlayEnabled() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
-    try {
-      return await _overlay.invokeMethod<bool>('status') ?? false;
-    } catch (_) {
-      return false;
-    }
+  void _syncPresence() {
+    if (!foreground && api.availabilityChanges.value == true) return;
+    unawaited(RiderPresence.update(online: api.availabilityChanges.value == true,
+        session: api.token, apiUrl: CaptainApi.baseUrl));
   }
 
   Future<void> _notifyOverlay(Map<String, dynamic>? next) async {
     final id = next?['id'] as String?;
-    if (id == _backgroundOffer) return;
-    _backgroundOffer = id;
     final expiry = DateTime.tryParse('${next?['expiresAt']}');
     try {
       await _overlay.invokeMethod<void>('offer', {
         'id': id,
         'duration': expiry == null
             ? 0
-            : expiry.difference(DateTime.now()).inMilliseconds.clamp(0, 30000),
+            : expiry.difference(DateTime.now()).inMilliseconds.clamp(0, 1800000),
       });
     } catch (_) {}
   }
@@ -60,6 +54,8 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    api.availabilityChanges.addListener(_syncPresence);
+    _syncPresence();
     timer = Timer.periodic(const Duration(seconds: 2), (_) => poll());
   }
 
@@ -67,7 +63,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     foreground = state == AppLifecycleState.resumed;
     if (foreground) {
-      _backgroundOffer = null;
+      _syncPresence();
       unawaited(poll(refreshLocation: true));
     } else {
       silence();
@@ -77,6 +73,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   @override
   void dispose() {
     timer?.cancel();
+    api.availabilityChanges.removeListener(_syncPresence);
     silence();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -84,7 +81,8 @@ class _OrderOfferHostState extends State<OrderOfferHost>
 
   Future<void> poll({bool refreshLocation = false}) async {
     if (!mounted || polling || accepting) return;
-    if (!foreground && !await _overlayEnabled()) return;
+    // Android's foreground service owns location and offers while backgrounded.
+    if (!foreground) return;
     if (!mounted || polling) return;
     if (offerSession != api.token) {
       offerSession = api.token;
@@ -111,10 +109,8 @@ class _OrderOfferHostState extends State<OrderOfferHost>
       final next = valid
           .where((o) => !minimizedOrders.contains(o['id']))
           .firstOrNull;
-      if (!foreground) {
-        await _notifyOverlay(next);
-        return;
-      }
+      if (!foreground) return;
+      await _notifyOverlay(next);
       setState(() {
         if (offer?['id'] != next?['id']) {
           error = null;
@@ -212,6 +208,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
                     if (accepting) return;
                     silence();
                     minimizedOrders.add(offer!['id'] as String);
+                    unawaited(RiderPresence.dismiss(offer!['id'] as String));
                     setState(() => offer = null);
                   },
                 ),

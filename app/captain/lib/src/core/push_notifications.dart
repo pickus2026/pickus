@@ -16,6 +16,10 @@ class PushNotifications with WidgetsBindingObserver {
   String? _registeredToken;
   String? _registeredSession;
   bool _syncing = false;
+  bool _syncAgain = false;
+  DateTime? _registeredAt;
+  Timer? _retry;
+  final connectionStatus = ValueNotifier<String>('Connecting notifications…');
 
   bool get _supported =>
       !kIsWeb &&
@@ -45,7 +49,7 @@ class PushNotifications with WidgetsBindingObserver {
     );
     // The server currently sends to FCM registration tokens.
     // ignore: deprecated_member_use
-    FirebaseMessaging.instance.onTokenRefresh.listen((_) => unawaited(sync()));
+    FirebaseMessaging.instance.onTokenRefresh.listen((_) => unawaited(sync(force: true)));
     try {
       final initial = await FirebaseMessaging.instance.getInitialMessage();
       if (initial != null) {
@@ -61,7 +65,7 @@ class PushNotifications with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(sync());
+    if (state == AppLifecycleState.resumed) unawaited(sync(force: true));
   }
 
   Future<void> _requestPermissionAndSync() async {
@@ -70,8 +74,10 @@ class PushNotifications with WidgetsBindingObserver {
     } catch (_) {
       // The user can retry from Settings if the platform prompt is unavailable.
     }
-    await sync();
+    await sync(force: true);
   }
+
+  Future<void> reconnect() => _requestPermissionAndSync();
 
   Future<String?> deviceTokenForTesting() async {
     if (!_supported || Firebase.apps.isEmpty) return null;
@@ -83,32 +89,51 @@ class PushNotifications with WidgetsBindingObserver {
     // The backend currently stores FCM registration tokens for Admin SDK send().
     // ignore: deprecated_member_use
     final token = await FirebaseMessaging.instance.getToken();
-    unawaited(sync());
+    unawaited(sync(force: true));
     return token;
   }
 
-  Future<void> sync() async {
+  Future<void> sync({bool force = false}) async {
     final session = CaptainApi.instance.token;
-    if (!_supported || Firebase.apps.isEmpty || session == null || _syncing) {
+    if (!_supported || Firebase.apps.isEmpty) {
+      connectionStatus.value = 'Push notifications are unavailable in this build.';
+      return;
+    }
+    if (session == null) {
+      connectionStatus.value = 'Sign in to connect notifications.';
+      return;
+    }
+    if (_syncing) {
+      _syncAgain = true;
       return;
     }
     _syncing = true;
+    _retry?.cancel();
     try {
       final permission = await FirebaseMessaging.instance
-          .getNotificationSettings();
+          .getNotificationSettings().timeout(const Duration(seconds: 15));
       if (permission.authorizationStatus != AuthorizationStatus.authorized &&
           permission.authorizationStatus != AuthorizationStatus.provisional) {
+        connectionStatus.value = 'Allow notifications in phone settings.';
         return;
+      }
+      await FirebaseMessaging.instance.setAutoInitEnabled(true)
+          .timeout(const Duration(seconds: 15));
+      if (defaultTargetPlatform == TargetPlatform.iOS &&
+          await FirebaseMessaging.instance.getAPNSToken() == null) {
+        throw StateError('Apple push registration is still pending. Retrying…');
       }
       // The backend currently stores FCM registration tokens for Admin SDK send().
       // ignore: deprecated_member_use
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token == null ||
-          token.isEmpty ||
-          CaptainApi.instance.token != session) {
-        return;
+      final token = await FirebaseMessaging.instance.getToken()
+          .timeout(const Duration(seconds: 20));
+      if (CaptainApi.instance.token != session) return;
+      if (token == null || token.isEmpty) {
+        throw StateError('Waiting for a notification token. Retrying…');
       }
-      if (_registeredToken == token && _registeredSession == session) return;
+      if (!force && _registeredToken == token && _registeredSession == session &&
+          _registeredAt != null && DateTime.now().difference(_registeredAt!) < const Duration(minutes: 5)) return;
+      connectionStatus.value = 'Connecting this phone…';
       final response = await http
           .post(
             Uri.parse(
@@ -129,11 +154,31 @@ class PushNotifications with WidgetsBindingObserver {
       if (response.statusCode == 200 && CaptainApi.instance.token == session) {
         _registeredToken = token;
         _registeredSession = session;
+        _registeredAt = DateTime.now();
+        final body = jsonDecode(response.body);
+        connectionStatus.value = body is Map && body['notificationsEnabled'] == false
+            ? 'Phone connected. Notifications are turned off in app settings.'
+            : 'This phone is connected for notifications.';
+      } else if (CaptainApi.instance.token == session) {
+        if (response.statusCode == 401) {
+          throw StateError('Sign in again to connect notifications.');
+        }
+        throw StateError('Could not register this phone (${response.statusCode}). Retrying…');
       }
-    } catch (_) {
-      // Retry on app resume, token refresh, and periodically while running.
+    } catch (error) {
+      if (CaptainApi.instance.token == session) {
+        connectionStatus.value = error is StateError ? '${error.message}'
+            : error is FirebaseException
+            ? 'Notification setup failed (${error.code}). Tap reconnect to retry.'
+            : 'Notification connection failed. Check internet and retry.';
+        _retry = Timer(const Duration(seconds: 15), () => unawaited(sync(force: true)));
+      }
     } finally {
       _syncing = false;
+      if (_syncAgain || CaptainApi.instance.token != session) {
+        _syncAgain = false;
+        unawaited(sync(force: true));
+      }
     }
   }
 
@@ -142,6 +187,9 @@ class PushNotifications with WidgetsBindingObserver {
     final session = _registeredSession;
     _registeredToken = null;
     _registeredSession = null;
+    _registeredAt = null;
+    _retry?.cancel();
+    connectionStatus.value = 'Sign in to connect notifications.';
     if (!_supported || token == null || session == null) return;
     try {
       await http

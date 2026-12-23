@@ -67,7 +67,7 @@ function Notifications() {
         {me.data?.permissions.includes("notifications.create") && (
           <Link className="btn" href="/notifications/new">
             <Plus size={16} />
-            Create campaign
+            Send notification
           </Link>
         )}
       </div>
@@ -94,7 +94,7 @@ function Notifications() {
           >
             {[
               {
-                label: "Campaigns",
+                label: "Notifications",
                 value: summary.data.byStatus.reduce((n, s) => n + s._count, 0),
                 icon: Bell,
               },
@@ -132,8 +132,8 @@ function Notifications() {
       <div className="card">
         <FilterToolbar
           search={{
-            label: "Search campaigns",
-            placeholder: "Search campaign name",
+            label: "Search notifications",
+            placeholder: "Search notification title",
             value: search,
             change: (value) => { setSearch(value); setPage(1); },
           }}
@@ -148,7 +148,7 @@ function Notifications() {
               <table className="responsive-table">
                 <thead>
                   <tr>
-                    <th>Campaign</th>
+                    <th>Notification</th>
                     <th>Application</th>
                     <th>Status</th>
                     <th>Schedule (IST)</th>
@@ -158,9 +158,8 @@ function Notifications() {
                 <tbody>
                   {q.data?.rows.map((c) => (
                     <tr key={c.id}>
-                      <td data-label="Campaign">
-                        <strong>{c.name}</strong>
-                        <div className="muted">{c.title}</div>
+                      <td data-label="Notification">
+                        <strong>{c.title}</strong>
                       </td>
                       <td data-label="Application">{c.application}</td>
                       <td data-label="Status">
@@ -176,7 +175,7 @@ function Notifications() {
                           className="btn secondary"
                           href={`/notifications/${c.id}`}
                         >
-                          View campaign
+                          View notification
                         </Link>
                       </td>
                     </tr>
@@ -189,14 +188,14 @@ function Notifications() {
                 className="stack"
                 style={{ padding: "40px 0", textAlign: "center" }}
               >
-                <h2>No campaigns found</h2>
+                <h2>No notifications found</h2>
                 <p className="muted">
-                  Create your first draft to prepare an announcement.
+                  Send your first notification.
                 </p>
               </div>
             )}
             <div className="pagination">
-              <span>{q.data?.total ?? 0} campaigns</span>
+              <span>{q.data?.total ?? 0} notifications</span>
               <button
                 className="btn secondary"
                 disabled={page === 1}

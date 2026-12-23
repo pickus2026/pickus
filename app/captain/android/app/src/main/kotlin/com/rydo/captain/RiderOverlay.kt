@@ -17,7 +17,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 
-/** Optional shortcut while the rider app remains running in the background. */
+/** Online rider shortcut, owned by the foreground service across app screens. */
 class RiderOverlay(private val context: Context) {
     private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var bubble: ImageView? = null
@@ -27,8 +27,10 @@ class RiderOverlay(private val context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private val expire = Runnable { clearAlert() }
 
-    fun alert(id: String?, duration: Int) {
+    fun alert(id: String?, duration: Int, sound: Boolean = true) {
         if (id == null || duration <= 0) { clearAlert(); return }
+        show()
+        if (!sound) tone.stop()
         if (!enabled() || !allowed() || bubble == null || offerId == id) return
         clearAlert()
         offerId = id
@@ -38,10 +40,12 @@ class RiderOverlay(private val context: Context) {
             start()
         }
         try {
-            tone.start(duration.coerceAtMost(30000), true)
+            if (sound) tone.start(duration.coerceAtMost(1800000), true)
         } catch (_: RuntimeException) { }
-        handler.postDelayed(expire, duration.coerceAtMost(30000).toLong())
+        handler.postDelayed(expire, duration.coerceAtMost(1800000).toLong())
     }
+
+    fun silence() { tone.stop() }
 
     private fun clearAlert() {
         handler.removeCallbacks(expire)
@@ -52,11 +56,11 @@ class RiderOverlay(private val context: Context) {
     }
     private val preferences = context.getSharedPreferences("rider_overlay", Context.MODE_PRIVATE)
 
-    fun enabled() = preferences.getBoolean("enabled", false)
+    fun enabled() = preferences.getBoolean("enabled", true)
     fun allowed() = Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(context)
     fun setEnabled(value: Boolean) {
         preferences.edit().putBoolean("enabled", value).apply()
-        if (!value) hide()
+        if (!value) hide() else show()
     }
 
     fun show() {
@@ -75,7 +79,7 @@ class RiderOverlay(private val context: Context) {
             setImageResource(R.mipmap.ic_launcher)
             contentDescription = "Open Pickus Rider. Long press to hide floating logo."
             setOnClickListener {
-                hide()
+                tone.stop()
                 context.startActivity(Intent(context, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 })

@@ -73,6 +73,9 @@ export function CampaignForm({
     [media, setMedia] = useState<Media | null>(campaign?.media ?? null),
     [uploadProgress, setUploadProgress] = useState<number | null>(null),
     [uploadError, setUploadError] = useState(""),
+    [schedule, setSchedule] = useState(""),
+    [repeatDaily, setRepeatDaily] = useState(false),
+    [scheduleError, setScheduleError] = useState(""),
     [showLibrary, setShowLibrary] = useState(false);
   const me = useQuery<Admin>({ queryKey: ["me"] });
   const {
@@ -95,12 +98,14 @@ export function CampaignForm({
     enabled: showLibrary,
   });
   const save = useMutation({
-    mutationFn: (body: unknown) =>
+    mutationFn: ({ body, scheduledAt, repeatDaily }: { body: unknown; scheduledAt?: string; repeatDaily?: boolean }) =>
       api<{ id: string }>(
         campaign
           ? `/admin/notifications/${campaign.id}`
-          : "/admin/notifications",
-        { method: campaign ? "PATCH" : "POST", body: JSON.stringify(body) },
+          : `/admin/notifications/${scheduledAt ? "schedule-new" : "send-now"}`,
+        { method: campaign ? "PATCH" : "POST", body: JSON.stringify(campaign ? body : {
+          notification: body, repeatDaily: repeatDaily === true, ...(scheduledAt ? { scheduledAt } : {}),
+        }) },
       ),
     onSuccess: (c) => {
       client.invalidateQueries({ queryKey: ["campaigns"] });
@@ -150,11 +155,25 @@ export function CampaignForm({
   return (
     <form
       className="stack"
-      onSubmit={handleSubmit((v) => {
+      onSubmit={handleSubmit((v, event) => {
+        const scheduleRequested = !campaign && (event?.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "schedule";
+        const scheduledAt = scheduleRequested ? new Date(`${schedule}:00+05:30`) : null;
+        if (scheduleRequested && (!schedule || !Number.isFinite(scheduledAt!.getTime()) || scheduledAt! <= new Date())) {
+          setScheduleError("Choose a future date and time.");
+          return;
+        }
+        setScheduleError("");
         const savedExpiry = campaign && new Date(campaign.expiresAt).getTime() > Date.now() && new Date(campaign.expiresAt).getTime() < Date.now() + 30 * 86400_000
           ? campaign.expiresAt
           : null;
-        save.mutate({
+        const expiry = scheduledAt
+          ? new Date(scheduledAt.getTime() + 7 * 86400_000)
+          : new Date(Date.now() + 7 * 86400_000);
+        if (expiry.getTime() > Date.now() + 30 * 86400_000) {
+          setScheduleError("Schedule within the next 23 days.");
+          return;
+        }
+        save.mutate({ body: {
           name: campaign?.name ?? `${v.title.trim()} notification`,
           title: v.title,
           description: v.description,
@@ -165,8 +184,8 @@ export function CampaignForm({
           externalUrl: v.destination === "EXTERNAL" ? v.externalUrl : null,
           priority: campaign?.priority ?? "NORMAL",
           mediaId: media?.id ?? null,
-          expiresAt: savedExpiry ?? new Date(Date.now() + 7 * 86400_000).toISOString(),
-        });
+          expiresAt: savedExpiry ?? expiry.toISOString(),
+        }, repeatDaily, ...(scheduledAt ? { scheduledAt: scheduledAt.toISOString() } : {}) });
       })}
     >
       <div className="stack">
@@ -328,16 +347,28 @@ export function CampaignForm({
             </label>
           )}
         </section>
+        {!campaign && <label>
+          Schedule for later (optional, Asia/Kolkata)
+          <input type="datetime-local" value={schedule} onChange={e => setSchedule(e.target.value)} />
+        </label>}
+        {!campaign && <label className="permission">
+          <input type="checkbox" checked={repeatDaily} onChange={e => setRepeatDaily(e.target.checked)} />
+          Repeat daily for 7 days
+        </label>}
+        {scheduleError && <p className="error" role="alert">{scheduleError}</p>}
         <ErrorMessage error={save.error} />
         {Object.keys(errors).length > 0 && (
           <p className="error">Complete all required fields.</p>
         )}
         <button
           className="btn"
+          type="submit"
+          value="send"
           disabled={save.isPending || uploadProgress !== null}
         >
-          {save.isPending ? "Saving…" : "Save draft"}
+          {save.isPending ? "Working…" : campaign ? "Save draft" : "Send now"}
         </button>
+        {!campaign && <button className="btn secondary" type="submit" value="schedule" disabled={save.isPending || uploadProgress !== null || !schedule}>Schedule notification</button>}
       </div>
     </form>
   );

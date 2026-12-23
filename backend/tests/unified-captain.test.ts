@@ -139,6 +139,7 @@ test("one backend shares KYC, orders, support and earnings between captain and a
     },
     mobileAccount: {
       findUnique: async () => mobile,
+      update: async ({ data }: any) => apply(mobile, data),
       updateMany: async () => ({ count: 1 }),
     },
     captainDocument: {

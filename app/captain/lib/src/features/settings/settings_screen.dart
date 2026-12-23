@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/captain_api.dart';
 import '../../core/captain_locale.dart';
 import '../../core/push_notifications.dart';
+import '../../core/rider_presence.dart';
 import '../../core/widgets/account_header.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -106,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (!api.enabled || api.token == null) return;
     try {
       await api.updateSettings({'notifications': value});
-      if (value) await PushNotifications.instance.deviceTokenForTesting();
+      if (value) await PushNotifications.instance.reconnect();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -334,6 +335,19 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                   _tile(
+                    'Notification connection',
+                    Icons.sync,
+                    subtitle: 'Tap to reconnect this phone',
+                    onTap: () => PushNotifications.instance.reconnect(),
+                  ),
+                  ValueListenableBuilder<String>(
+                    valueListenable: PushNotifications.instance.connectionStatus,
+                    builder: (_, status, _) => Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Text(status),
+                    ),
+                  ),
+                  _tile(
                     'Copy FCM token',
                     Icons.copy_rounded,
                     subtitle: 'For a test notification to this phone',
@@ -344,10 +358,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                       'Floating rider logo',
                       Icons.picture_in_picture_alt,
                       subtitle:
-                          'Show a shortcut over other apps. Tap to return; long press to hide.',
+                          'Show while online, including over other apps. Blinks for new orders.',
                       trailing: Switch(
                         value: floatingLogo,
                         onChanged: busy ? null : _setOverlay,
+                      ),
+                    ),
+                  if (_supportsOverlay)
+                    ValueListenableBuilder<String?>(
+                      valueListenable: RiderPresence.status,
+                      builder: (_, status, _) => status == null ? const SizedBox.shrink() : Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: Text(status),
                       ),
                     ),
                   _tile(

@@ -179,6 +179,51 @@ export function notificationRoutes(
     });
     res.status(201).json(result);
   });
+  for (const mode of ["send-now", "schedule-new"] as const)
+    r.post(
+      `/${mode}`,
+      permission("notifications.create"),
+      permission(mode === "send-now" ? "notifications.send" : "notifications.schedule"),
+      permission("notifications.bulk"),
+      async (req, res) => {
+        if (!firebaseReady())
+          throw new HttpError(503, "Configure Firebase before sending or scheduling");
+        const input = z.object({
+          notification: campaignInput,
+          scheduledAt: mode === "schedule-new" ? z.iso.datetime({ offset: true }) : z.undefined().optional(),
+          repeatDaily: z.boolean().optional(),
+        }).strict().parse(req.body);
+        const data = validate(input.notification);
+        const when = input.scheduledAt ? new Date(input.scheduledAt) : new Date();
+        if (mode === "schedule-new" && when <= new Date())
+          throw new HttpError(400, "Choose a future schedule time");
+        if (data.expiresAt <= when)
+          throw new HttpError(400, "Notification expires before the scheduled time");
+        const result = await db.$transaction(async (tx) => {
+          const where = audienceWhere(data.application, data.audience);
+          const [recipients, devices] = await Promise.all([
+            tx.mobileAccount.count({ where }),
+            tx.deviceToken.count({ where: { active: true, account: where } }),
+          ]);
+          if (!recipients)
+            throw new HttpError(409, "No eligible recipients match this notification");
+          if (!devices)
+            throw new HttpError(409, "No active devices can receive a push notification. Open the Rider app and register a device first.");
+          const notification = await tx.notificationCampaign.create({
+            data: {
+              ...data, createdBy: actor(req), status: "SCHEDULED", scheduledAt: when,
+              repeatDaily: input.repeatDaily === true,
+              nextRepeatAt: input.repeatDaily === true ? new Date(when.getTime() + 86400000) : null,
+            },
+          });
+          await audit(tx, req, `notification.${mode}`, notification.id, {
+            scheduledAt: when.toISOString(), recipients, devices, repeatDaily: input.repeatDaily === true,
+          });
+          return notification;
+        });
+        res.status(201).json(result);
+      },
+    );
   r.get("/:id", permission("notifications.view"), async (req, res) =>
     res.json(
       await db.notificationCampaign.findUniqueOrThrow({
@@ -289,8 +334,7 @@ export function notificationRoutes(
           const changed = await tx.notificationCampaign.updateMany({
             where: {
               id,
-              status: "PENDING_APPROVAL",
-              approvedBy: { not: null },
+              status: { in: ["DRAFT", "PENDING_APPROVAL"] },
             },
             data: { status: "SCHEDULED", scheduledAt: when, repeatDaily,
               nextRepeatAt: repeatDaily ? new Date(when.getTime() + 86400000) : null },
@@ -298,7 +342,7 @@ export function notificationRoutes(
           if (changed.count !== 1)
             throw new HttpError(
               409,
-              "Campaign must be independently approved first",
+              "Notification has already been sent or scheduled",
             );
           await audit(tx, req, `notification.${action}`, id, {
             scheduledAt: when.toISOString(),

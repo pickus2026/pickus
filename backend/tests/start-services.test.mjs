@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { startServices } from '../scripts/start-services.mjs';
 
-function fixture() {
-  const host = Object.assign(new EventEmitter(), { execPath: process.execPath, env: { TEST: 'yes' } });
+function fixture(env = { TEST: 'yes' }) {
+  const host = Object.assign(new EventEmitter(), { execPath: process.execPath, env });
   const children = [];
   const calls = [];
   startServices({ host, spawnProcess: (...args) => {
@@ -24,6 +24,16 @@ test('starts API and worker with shared environment; worker failure stops API an
   children[1].emit('exit', 1, null);
   assert.deepEqual(children[0].killed, ['SIGTERM']);
   children[0].emit('exit', 0, null);
+  assert.equal(host.exitCode, 1);
+});
+
+test('starts notification worker when Firebase is enabled and stops all services if it fails', () => {
+  const { host, children, calls } = fixture({ FIREBASE_ENABLED: 'true' });
+  assert.equal(calls.length, 3);
+  assert.match(calls[2][1][0], /dist[/\\]notifications[/\\]worker.js$/);
+  children[2].emit('exit', 1, null);
+  assert.deepEqual(children.slice(0, 2).map(child => child.killed), [['SIGTERM'], ['SIGTERM']]);
+  for (const child of children.slice(0, 2)) child.emit('exit', 0, null);
   assert.equal(host.exitCode, 1);
 });
 test('Railway shutdown stops both children and waits for them', () => {
