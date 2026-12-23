@@ -94,7 +94,7 @@ function Details({ id }: { id: string }) {
                 width: "100%",
                 aspectRatio: 2,
                 objectFit: "cover",
-                borderRadius: 10,
+                borderRadius: 0,
               }}
             />
           )}

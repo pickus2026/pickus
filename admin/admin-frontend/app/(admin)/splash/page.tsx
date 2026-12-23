@@ -99,7 +99,7 @@ function SplashEditor() {
                       width: "100%",
                       maxHeight: 440,
                       background: "#042b46",
-                      borderRadius: 16,
+                      borderRadius: 0,
                     }}
                   />
                   <p className="muted">
@@ -213,7 +213,7 @@ function SplashEditor() {
                         width: "100%",
                         maxHeight: 440,
                         background: "#042b46",
-                        borderRadius: 16,
+                        borderRadius: 0,
                       }}
                     />
                     <button
