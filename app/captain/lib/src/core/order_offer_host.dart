@@ -163,7 +163,9 @@ class _OrderOfferHostState extends State<OrderOfferHost>
       if (!mounted) return;
       setState(() {
         if (e is CaptainApiException &&
-            [401, 404, 409].contains(e.statusCode)) {
+            (e.statusCode == 401 || e.statusCode == 404 ||
+                (e.statusCode == 409 &&
+                    e.message.contains('no longer available')))) {
           offer = null;
         } else {
           error = e.toString();

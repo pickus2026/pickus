@@ -33,11 +33,13 @@ class PickupNavigationView extends StatefulWidget {
 
 class _PickupNavigationViewState extends State<PickupNavigationView> {
   bool loadingRoute = false, arriving = false;
+  bool mapReady = false, mapSlow = false;
   List<LatLng> routePoints = const [];
   int? distanceMeters, durationSeconds;
   String? routeError;
   Timer? routeTimer;
   Timer? locationTimer;
+  Timer? mapDelayTimer;
   Position? arrivalPosition;
   bool checkingLocation = false;
   String locationHint = 'Checking your GPS location...';
@@ -162,9 +164,14 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
     }).catchError((_) {});
     unawaited(refreshRoute());
     unawaited(refreshArrivalLocation());
-    locationTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    mapDelayTimer = Timer(const Duration(seconds: 12), () {
+      if (mounted && !mapReady) setState(() => mapSlow = true);
+    });
+    locationTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (mounted) setState(() {});
-      unawaited(refreshArrivalLocation());
+      if (timer.tick % 3 == 0 && !loadingRoute) {
+        unawaited(refreshArrivalLocation());
+      }
     });
     routeTimer = Timer.periodic(
       const Duration(seconds: 30),
@@ -178,7 +185,14 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
     }
     setState(() => loadingRoute = true);
     try {
-      await refreshArrivalLocation();
+      final recent = arrivalPosition;
+      final age = recent == null
+          ? null
+          : DateTime.now().difference(recent.timestamp).inMilliseconds;
+      if (recent == null || age! < -10000 || age > 10000 ||
+          !recent.accuracy.isFinite || recent.accuracy > 200) {
+        await refreshArrivalLocation();
+      }
       if (!mounted) return;
       final position = arrivalPosition;
       if (position == null) throw StateError('Enable precise GPS to load the road route.');
@@ -250,6 +264,7 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
   void dispose() {
     routeTimer?.cancel();
     locationTimer?.cancel();
+    mapDelayTimer?.cancel();
     mapController?.dispose();
     super.dispose();
   }
@@ -420,6 +435,11 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                           : GoogleMap(
                               onMapCreated: (controller) {
                                 mapController = controller;
+                                if (mounted) setState(() {
+                                  mapReady = true;
+                                  mapSlow = false;
+                                });
+                                mapDelayTimer?.cancel();
                                 _fitRoute();
                               },
                               initialCameraPosition: CameraPosition(
@@ -475,6 +495,31 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                               ),
                             ),
                     ),
+                    if (destinationPosition != null && !mapReady)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: const Color(0xF5EAF0F3),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const CircularProgressIndicator(),
+                                const SizedBox(height: 16),
+                                Text(mapSlow
+                                    ? 'Map is taking longer than usual...'
+                                    : 'Loading map...'),
+                                if (mapSlow) ...[
+                                  const SizedBox(height: 12),
+                                  TextButton(
+                                    onPressed: startNavigation,
+                                    child: const Text('Open Google Maps instead'),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     Positioned(
                       top: 10,
                       left: 12,
@@ -588,6 +633,14 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                             padding: const EdgeInsets.all(10),
                             child: Row(
                               children: [
+                                if (loadingRoute) ...[
+                                  const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
                                 Expanded(
                                   child: Text(
                                     loadingRoute

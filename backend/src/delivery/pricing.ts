@@ -9,6 +9,29 @@ export function straightDistance(a: Point, b: Point) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
   return 6371000 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(Math.max(0, 1 - x)));
 }
+export async function pickupRouteMinutes(environment: Environment, rider: Point, pickup: Point) {
+  const approximate = () => Math.max(1, Math.ceil(straightDistance(rider, pickup) * 1.3 / (20000 / 3600) / 60));
+  if (environment === 'test') return approximate();
+  const routing = process.env.DELIVERY_OSRM_URL;
+  if (routing) {
+    const base = new URL(routing);
+    if (base.protocol !== 'https:' || base.username || base.password) throw new HttpError(503, 'Configure an HTTPS routing service');
+    const coordinates = `${rider.longitude},${rider.latitude};${pickup.longitude},${pickup.latitude}`;
+    try {
+      const response = await fetch(`${routing.replace(/\/+$/, '')}/route/v1/driving/${coordinates}?overview=false`, { signal: AbortSignal.timeout(5000), redirect: 'error' });
+      if (!response.ok) throw new Error('Routing failed');
+      const body = await response.json() as { routes?: { duration: number }[] };
+      const seconds = body.routes?.[0]?.duration;
+      if (!Number.isFinite(seconds) || seconds! < 0) throw new Error('Invalid route');
+      return Math.max(1, Math.ceil(seconds! / 60));
+    } catch { return approximate(); }
+  }
+  if (process.env.GOOGLE_MAPS_API_KEY) {
+    try { return Math.max(1, Math.ceil((await drivingRoute(rider, pickup)).durationSeconds / 60)); }
+    catch { return approximate(); }
+  }
+  return approximate();
+}
 export async function priceRoute(environment: Environment, pickup: Point, dropoff: Point, pricing: DeliveryPricing) {
   if (!pricing.enabled || !pricing.taxIncluded) throw new HttpError(503, 'Enable tax-inclusive delivery pricing in the admin panel');
   const center = { latitude: numeric('DELIVERY_CENTER_LAT', 11.3410), longitude: numeric('DELIVERY_CENTER_LNG', 77.7172) };

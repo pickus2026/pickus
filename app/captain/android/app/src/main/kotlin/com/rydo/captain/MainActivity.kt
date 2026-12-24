@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.AlertDialog
+import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Build
 import android.os.VibrationEffect
@@ -48,6 +49,17 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rydo.captain/battery")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "level") {
+                    result.notImplemented()
+                } else {
+                    val level = (getSystemService(BATTERY_SERVICE) as BatteryManager)
+                        .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    if (level in 0..100) result.success(level)
+                    else result.error("BATTERY_UNAVAILABLE", "Could not read battery level.", null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rydo.captain/overlay")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

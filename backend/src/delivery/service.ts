@@ -4,7 +4,7 @@ import { z } from 'zod';
 import sharp from 'sharp';
 import { HttpError } from '../errors.js';
 import { bookingInput, quoteInput, hash, numeric, publicBase, photoLink, type Environment, type Captain, partnerConfig } from './config.js';
-import { priceRoute } from './pricing.js';
+import { priceRoute, pickupRouteMinutes } from './pricing.js';
 import { dispatchContext, withinPickupRadius, withinStopRadius } from './dispatch.js';
 import { awsDeliverySettings, awsDeliverySettingsEnabled } from './settings-store.js';
 const include = { quote: true, photos: { select: { id: true, stage: true, createdAt: true } }, events: { orderBy: { version: 'asc' as const } } } as const;
@@ -13,8 +13,11 @@ const eventNames: Record<string, string> = { accepted: 'rider_assigned', picked_
 export const partnerStatus = (s: string) => ({ requested: 'looking_for_rider', accepted: 'rider_assigned', at_pickup: 'rider_assigned', at_delivery: 'picked_up' }[s] ?? s);
 export function partnerOrder(o: Order) {
   const photo = (stage: string) => { const p = o.photos.find(p => p.stage === stage); return p ? photoLink(p.id) : null; };
+  const assigned = o.events.find(e => e.type === 'rider_assigned');
+  const assignedEta = assigned?.payload as Record<string, unknown> | undefined;
   return { bookingId: o.id, externalOrderId: o.externalOrderId, status: partnerStatus(o.status), version: o.version, environment: o.environment,
     fare: { amountPaise: o.quote.farePaise, currency: 'INR', taxIncluded: true }, rider: o.captain,
+    pickupEtaMinutes: assignedEta?.pickupEtaMinutes ?? null, deliveryEtaMinutes: assignedEta?.deliveryEtaMinutes ?? null, etaType: assignedEta?.etaType ?? null,
     trackingUrl: `${publicBase()}/api/delivery/track/${o.trackingToken}`, pickupPhotoUrl: photo('picked_up'), deliveryPhotoUrl: photo('delivered'),
     pickedUpAt: o.pickupAt, deliveredAt: o.deliveredAt, failureReason: o.failureReason, createdAt: o.createdAt, updatedAt: o.updatedAt };
 }
@@ -73,15 +76,20 @@ export async function book(db: PrismaClient, environment: Environment, raw: unkn
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') { const previous = await existing(db); if (previous) return { order: previous, created: false }; throw new HttpError(409, 'Quote already used'); } throw error;
   }
 }
-async function addEvent(tx: Prisma.TransactionClient, o: Order, type: string, photoId?: string) {
+async function addEvent(tx: Prisma.TransactionClient, o: Order, type: string, photoId?: string, pickupEtaMinutes?: number) {
   const arrival = o.status === 'at_pickup'
     ? { arrivalStage: 'shop', message: 'Rider has reached the shop.' }
     : o.status === 'at_delivery'
       ? { arrivalStage: 'customer', message: 'Rider has reached the customer location.' }
       : {};
+  const assignmentEta = type === 'rider_assigned'
+    ? { pickupEtaMinutes,
+        deliveryEtaMinutes: pickupEtaMinutes! + Math.ceil(o.quote.durationSeconds / 60),
+        etaType: 'estimate_not_guarantee' }
+    : {};
   await tx.deliveryEvent.create({ data: { orderId: o.id, version: o.version, environment: o.environment, type,
     payload: { bookingId: o.id, externalOrderId: o.externalOrderId, status: partnerStatus(o.status), internalStatus: o.status,
-      ...arrival,
+      ...arrival, ...assignmentEta,
       rider: o.captain ?? null, trackingUrl: o.environment === 'test' && o.externalOrderId.startsWith('demo:') ? null : `${publicBase()}/api/delivery/track/${o.trackingToken}`, reason: o.failureReason, photoId: photoId ?? null } } });
 }
 export async function cancel(db: PrismaClient, environment: Environment, id: string, reason: string) {
@@ -127,6 +135,7 @@ export async function move(db: PrismaClient, environment: Environment, c: Captai
     if (admin && (o.captainId !== c.id || o.version !== admin.expectedVersion)) throw new HttpError(409, 'Order changed. Refresh before updating its status.');
     if (admin && body.action === 'accepted') throw new HttpError(400, 'Assign orders through the dispatch workflow');
     if (!admin && o.captainId === c.id && o.events.some(e => (e.payload as any).internalStatus === next)) return o;
+    let pickupEtaMinutes: number | undefined;
     if (next === 'accepted') {
       if (o.status !== 'requested' || o.assignmentDeadline <= new Date()) throw new HttpError(409, 'Order is no longer available');
       if (!c.vehicleNumber) throw new HttpError(400, 'Register your vehicle before accepting an order');
@@ -134,6 +143,9 @@ export async function move(db: PrismaClient, environment: Environment, c: Captai
       const dispatch = await dispatchContext(tx, environment, c.id);
       if (!withinPickupRadius(dispatch.settings, dispatch.captain, o.pickup))
         throw new HttpError(409, 'A fresh, accurate location within the pickup radius is required to accept this order');
+      pickupEtaMinutes = await pickupRouteMinutes(environment,
+        { latitude: dispatch.captain!.latitude!, longitude: dispatch.captain!.longitude! },
+        o.pickup as { latitude: number; longitude: number });
     } else if (o.captainId !== c.id) throw new HttpError(404, 'Order not found');
     const transitions: Record<string, string[]> = { requested: ['accepted'], accepted: ['at_pickup', 'failed'], at_pickup: ['picked_up', 'failed'], picked_up: ['at_delivery'], at_delivery: ['delivered', 'failed'], failed: ['return_requested'], return_requested: ['returned'] };
     if (!(transitions[o.status] ?? []).includes(next)) throw new HttpError(409, `Cannot move ${o.status} to ${next}`);
@@ -154,7 +166,7 @@ export async function move(db: PrismaClient, environment: Environment, c: Captai
     if (['delivered', 'returned'].includes(next) || (next === 'failed' && !o.pickupAt)) data.activeCaptainKey = null;
     const savedPhoto = photo ? await tx.deliveryPhoto.create({ data: { orderId: id, stage: next, content: Uint8Array.from(photo) } }) : null;
     const updated = await tx.deliveryOrder.update({ where: { id }, data, include });
-    await addEvent(tx, updated, eventNames[next] ?? 'status_updated', savedPhoto?.id);
+    await addEvent(tx, updated, eventNames[next] ?? 'status_updated', savedPhoto?.id, pickupEtaMinutes);
     if (admin) await tx.auditLog.create({ data: { actorId: admin.actorId, action: 'delivery.status_overridden', resourceId: id, details: { captainId: c.id, environment, previousStatus: o.status, status: next, reason: admin.reason, gpsAndProofOverridden: true } } });
     return getOrder(tx, environment, id);
   }); } catch (error) {

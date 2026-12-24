@@ -2,6 +2,7 @@ import 'order_alert.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'captain_location.dart';
@@ -40,6 +41,26 @@ class CaptainApiException implements Exception {
 }
 
 class CaptainApi {
+  static const _battery = MethodChannel('com.rydo.captain/battery');
+
+  Future<void> requireSufficientBattery() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final int? level;
+    try {
+      level = await _battery.invokeMethod<int>('level');
+    } on PlatformException {
+      throw const CaptainApiException('Could not check battery level. Please try again.');
+    } on MissingPluginException {
+      throw const CaptainApiException('Could not check battery level. Please restart the app.');
+    }
+    if (level == null || level < 0 || level > 100) {
+      throw const CaptainApiException('Could not check battery level. Please try again.');
+    }
+    if (level < 10) {
+      throw const CaptainApiException('Your battery is low. Charge to at least 10% to go online or accept orders.');
+    }
+  }
+
   CaptainApi._() {
     if (kReleaseMode) {
       final endpoint = Uri.tryParse(baseUrl);
@@ -404,6 +425,7 @@ class CaptainApi {
   }
 
   Future<void> setAvailability(bool online) async {
+    if (online) await requireSufficientBattery();
     if (!online) {
       final orders = await orderHistory();
       if (orders.whereType<Map>().any(
@@ -562,9 +584,11 @@ class CaptainApi {
       (await loadAvailableOrders()).firstOrNull;
 
   Future<void> acceptOrder(String orderId) async {
+    await requireSufficientBattery();
     await requireLocationAccess();
     await syncDispatchLocation(force: true);
     await request('POST', '/orders/$orderId/actions/accepted', {});
+    completedDelivery = null;
     currentOrderId = orderId;
     unawaited(RiderPresence.dismiss(orderId));
     playOrderDecision(true);
@@ -607,11 +631,19 @@ class CaptainApi {
       return Map<String, dynamic>.from(cached.route);
     }
     if (session != token) throw const CaptainApiException('Session changed. Reopen this delivery.');
-    // Navigation already has a GPS reading; avoid another dispatch/GPS cycle.
-    await request('PUT', '/captain/location', {
-      'latitude': origin.latitude, 'longitude': origin.longitude,
-      'accuracy': origin.accuracy, 'capturedAt': origin.timestamp.toUtc().toIso8601String(),
-    });
+    // Reuse a position already uploaded by availability or the previous route.
+    final uploaded = currentPosition.value;
+    final alreadyUploaded = uploaded != null &&
+        uploaded.timestamp.isAtSameMomentAs(origin.timestamp) &&
+        DateTime.now().difference(uploaded.timestamp).inSeconds <= 60 &&
+        Geolocator.distanceBetween(uploaded.latitude, uploaded.longitude,
+            origin.latitude, origin.longitude) <= 10;
+    if (!alreadyUploaded) {
+      await request('PUT', '/captain/location', {
+        'latitude': origin.latitude, 'longitude': origin.longitude,
+        'accuracy': origin.accuracy, 'capturedAt': origin.timestamp.toUtc().toIso8601String(),
+      });
+    }
     if (session != token) throw const CaptainApiException('Session changed. Reopen this delivery.');
     currentPosition.value = origin;
     final route = Map<String, dynamic>.from(
@@ -681,6 +713,8 @@ class CaptainApi {
     );
     if (action == 'delivered' && result is Map) {
       completedDelivery = Map<String, dynamic>.from(result);
+      // Keep the confirmed receipt, but release the active order for the next offer.
+      currentOrderId = null;
     }
   }
 }

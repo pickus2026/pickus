@@ -39,9 +39,10 @@ class _AcceptOrderSliderState extends State<AcceptOrderSlider> {
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(32),
             gradient: const LinearGradient(colors: [Color(0xFF00C6AD), Color(0xFF003C83)])),
           child: Stack(alignment: Alignment.center, children: [
-            Padding(padding: const EdgeInsets.only(left: 56, right: 18), child: CaptainText(
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 62), child: CaptainText(
               widget.busy || submitted ? 'Accepting…' : 'Swipe Right to Accept',
-              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14))),
+              textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14))),
             Positioned(left: 2 + travel * progress, top: 2, child: Container(width: 54, height: 54,
               decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
               child: widget.busy || submitted ? const Padding(padding: EdgeInsets.all(15), child: CircularProgressIndicator(strokeWidth: 2))

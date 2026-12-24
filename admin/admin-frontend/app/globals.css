@@ -551,6 +551,18 @@ dialog:modal {
 dialog::backdrop {
   background: #061d3a66;
 }
+.booking-detail-link {
+  border: 0;
+  background: none;
+  color: var(--text, #153a58);
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.booking-detail-link:hover { color: #087ca0; }
 .skeleton {
   height: 130px;
   background: linear-gradient(100deg, #edf3f7, #fff, #edf3f7);

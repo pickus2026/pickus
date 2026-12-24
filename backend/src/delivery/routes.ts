@@ -125,6 +125,27 @@ export function deliveryAdminRoutes(db: PrismaClient, permission: (p: string) =>
     const dispatch = await Promise.all(['test', 'live'].map(env => dispatchSettings(db, env)));
     res.json({ orderEnvironment: environment, pricing, orders, pendingWebhooks: pending, retryingWebhooks: failed, readiness, dispatch });
   });
+  r.get('/orders/:id', permission('delivery.view'), async (req, res) => {
+    const id = z.uuid().parse(req.params.id);
+    const order = await db.deliveryOrder.findUnique({ where: { id }, include: {
+      quote: { select: { distanceMeters: true, distanceSource: true, durationSeconds: true, farePaise: true, captainFeePaise: true, incentivePaise: true } },
+      events: { orderBy: { version: 'asc' } },
+      photos: { select: { id: true, stage: true, createdAt: true } },
+    } });
+    if (!order) throw new HttpError(404, 'Booking not found');
+    res.json({ id: order.id, externalOrderId: order.externalOrderId, environment: order.environment,
+      status: order.status, version: order.version, pickup: order.pickup, dropoff: order.dropoff,
+      captain: order.captain, captainId: order.captainId, quote: order.quote,
+      createdAt: order.createdAt, updatedAt: order.updatedAt, assignmentDeadline: order.assignmentDeadline,
+      pickupAt: order.pickupAt, deliveredAt: order.deliveredAt, failureReason: order.failureReason,
+      photos: order.photos.map(photo => ({ stage: photo.stage, createdAt: photo.createdAt })),
+      events: order.events.filter(event => event.type !== 'rider_location').map(event => {
+        const payload = event.payload as Record<string, unknown>;
+        return { type: event.type, status: payload.internalStatus ?? payload.status,
+          version: event.version, at: event.createdAt, arrivalStage: payload.arrivalStage ?? null,
+          message: payload.message ?? null };
+      }) });
+  });
   r.put('/dispatch/:environment', permission('delivery.manage'), async (req, res) => {
     const environment = z.enum(['test', 'live']).parse(req.params.environment);
     const data = dispatchInput.parse(req.body);

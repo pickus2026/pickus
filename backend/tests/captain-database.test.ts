@@ -62,10 +62,20 @@ const makeOrder = async () => {
       const result = await call(`/v1/orders/${order.id}/actions/${action}`, "POST", body, winner);
       assert.equal(result.status, 200, `${action}: ${await result.text()}`);
     }
+    assert.equal((await db.deliveryOrder.findUniqueOrThrow({ where: { id: order.id } })).activeCaptainKey, null);
+    const nextOffers = await (await call('/v1/orders?status=requested', 'GET', undefined, winner)).json() as { id: string }[];
+    assert.ok(nextOffers.some(offer => offer.id === second.id));
+    assert.equal((await call(`/v1/orders/${second.id}/actions/accepted`, 'POST', {}, winner)).status, 200);
+    for (const [action, body] of [["at_pickup", {}], ["picked_up", { sealIntact: true, photo: proof }], ["at_delivery", {}], ["delivered", { proofType: "photo", photo: proof }]] as const) {
+      if (action === 'at_pickup') await db.captainAccount.update({ where: { id: winner.id }, data: { latitude: 13, locationUpdatedAt: new Date() } });
+      if (action === 'at_delivery') await db.captainAccount.update({ where: { id: winner.id }, data: { latitude: 13.01, locationUpdatedAt: new Date() } });
+      const result = await call(`/v1/orders/${second.id}/actions/${action}`, 'POST', body, winner);
+      assert.equal(result.status, 200, `second ${action}: ${await result.text()}`);
+    }
     const wallet = await (await call("/v1/wallet", "GET", undefined, winner)).json();
     assert.equal((await call('/v1/captain/availability', 'PATCH', { online: false }, winner)).status, 200);
     assert.equal((await db.captainAccount.findUniqueOrThrow({ where: { id: winner.id } })).online, false);
-    assert.equal(wallet.balancePaise, 7250);
+    assert.equal(wallet.balancePaise, 14500);
     const adminOrders = await (await call("/admin/delivery", "GET", undefined, winner, true)).json();
     assert.equal(adminOrders.orders.find((o: any) => o.id === order.id).status, "delivered");
     const ticket = { subject: "Delivery help", message: "Please check this delivery", category: "orders", orderId: order.id, requestId: "b".repeat(32) };

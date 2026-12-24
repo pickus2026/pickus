@@ -545,6 +545,10 @@ class _ModuleScreenState extends State<ModuleScreen> {
       if (activeOrder != null) {
         final current = await api.loadCurrentOrder();
         if (!mounted) return;
+        if (current != null &&
+            ['delivered', 'failed', 'cancelled'].contains(current['status'])) {
+          api.currentOrderId = null;
+        }
         setState(() {
           activeOrder =
               current != null &&
@@ -1234,7 +1238,7 @@ class _ModuleScreenState extends State<ModuleScreen> {
         ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
             child: Container(
@@ -1292,41 +1296,53 @@ class _ModuleScreenState extends State<ModuleScreen> {
           ),
           const SizedBox(height: 20),
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 12),
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
             decoration: BoxDecoration(
               color: const Color(0xFFF0F9FC),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _requestFact(
-                  Icons.medication_outlined,
-                  'Items',
-                  '${order['items'] ?? 3} Items',
+                Expanded(
+                  child: _requestFact(
+                    Icons.medication_outlined,
+                    'Items',
+                    '${order['items'] ?? 3} Items',
+                  ),
                 ),
-                _requestFact(
-                  Icons.inventory_2_outlined,
-                  'Weight',
-                  '${order['weightKg'] ?? '~ 1.2'} kg',
+                const SizedBox(height: 38, child: VerticalDivider(width: 1)),
+                Expanded(
+                  child: _requestFact(
+                    Icons.inventory_2_outlined,
+                    'Weight',
+                    '${order['weightKg'] ?? '~ 1.2'} kg',
+                  ),
                 ),
-                _requestFact(
-                  Icons.payments_outlined,
-                  'Collect',
-                  order['collect'] == null ? 'Prepaid' : '₹${order['collect']}',
+                const SizedBox(height: 38, child: VerticalDivider(width: 1)),
+                Expanded(
+                  child: _requestFact(
+                    Icons.payments_outlined,
+                    'Collect',
+                    order['collect'] == null
+                        ? 'Prepaid'
+                        : '₹${order['collect']}',
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 25),
+          const SizedBox(height: 20),
           AcceptOrderSlider(
             key: ValueKey(order['id']),
             enabled: secondsRemaining > 0 && online,
             busy: acceptingOrder,
             onAccept: _acceptOrder,
           ),
-          Center(
-            child: TextButton(
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.close_rounded, size: 18),
               onPressed: () {
                 declinedOrderId = '${availableOrder?['id']}';
                 api.rejectOrder(declinedOrderId!);
@@ -1336,7 +1352,15 @@ class _ModuleScreenState extends State<ModuleScreen> {
                 });
                 _syncAlert();
               },
-              child: const CaptainText('Decline'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF64748B),
+                side: const BorderSide(color: Color(0xFFD8E2EA)),
+                minimumSize: const Size(0, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              label: const CaptainText('Decline order'),
             ),
           ),
         ],
@@ -1379,22 +1403,22 @@ class _ModuleScreenState extends State<ModuleScreen> {
     ],
   );
 
-  Widget _requestFact(IconData icon, String label, String value) => Row(
+  Widget _requestFact(IconData icon, String label, String value) => Column(
+    mainAxisSize: MainAxisSize.min,
     children: [
       Icon(icon, color: const Color(0xFF00976D), size: 20),
-      const SizedBox(width: 6),
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CaptainText(
-            label,
-            style: const TextStyle(fontSize: 11, color: Colors.black54),
-          ),
-          CaptainText(
-            value,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-          ),
-        ],
+      const SizedBox(height: 4),
+      CaptainText(
+        label,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 11, color: Colors.black54),
+      ),
+      CaptainText(
+        value,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
       ),
     ],
   );
@@ -1433,7 +1457,9 @@ class _ModuleScreenState extends State<ModuleScreen> {
     } catch (error) {
       if (!mounted) return;
       if (error is CaptainApiException &&
-          (error.statusCode == 404 || error.statusCode == 409) &&
+          (error.statusCode == 404 ||
+              (error.statusCode == 409 &&
+                  error.message.contains('no longer available'))) &&
           !error.message.startsWith('Go online')) {
         _removeAcceptedOffer(orderId);
         message('This order is no longer available.');

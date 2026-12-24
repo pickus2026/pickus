@@ -179,6 +179,9 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
       "vehicleNumber": "TN 36 AB 1234"
     },
     "trackingUrl": "<HTTPS_STATUS_PAGE>",
+    "pickupEtaMinutes": 15,
+    "deliveryEtaMinutes": 35,
+    "etaType": "estimate_not_guarantee",
     "reason": null
   }
 }
@@ -186,7 +189,7 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
 
 | Event type | UrPharmacy action |
 | --- | --- |
-| rider_assigned | Show rider name, phone, vehicle and tracking URL |
+| rider_assigned | Show rider name, phone, vehicle, tracking URL and estimated pickup/delivery time |
 | rider_location | Update the rider marker using data.location |
 | status_updated | Save the newer version; for arrival updates, use `data.arrivalStage` (`shop` or `customer`) and `data.message` to show that the rider reached the stop. Arrival updates retain the current partner status. |
 | picked_up | Mark parcel picked up; store data.photoUrl when present |
@@ -196,7 +199,7 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
 | return_requested | Start the return workflow |
 | returned | Mark the return completed |
 
-For `picked_up` and `delivered`, `data.photoUrl` is a signed proof-photo link when a photo exists. For `failed` and `cancelled`, `data.reason` describes the outcome. `data.status` gives the current partner status for every event; `status_updated` may keep the same status while its version increases. `rider_location` includes `data.location` instead of rider and tracking fields.
+For `picked_up` and `delivered`, `data.photoUrl` is a signed proof-photo link when a photo exists. For `rider_assigned`, `data.pickupEtaMinutes` estimates minutes from the rider's fresh GPS position to the shop using the road route in live mode when available; otherwise it uses an approximate distance and speed estimate so route-service failure does not block assignment. `data.deliveryEtaMinutes` adds the quoted shop-to-customer travel time. Test mode uses an approximate route estimate. These are estimates, not guarantees; `etaType` is `estimate_not_guarantee`. The latest order response includes the assignment ETA fields for reconciliation (null before assignment). For `failed` and `cancelled`, `data.reason` describes the outcome. `data.status` gives the current partner status for every event; `status_updated` may keep the same status while its version increases. `rider_location` includes `data.location` instead of rider and tracking fields.
 
 Failure reasons include no_rider_found, rider_cancelled and customer_not_reachable. An unassigned order can fail when its assignment deadline expires. Rider, tracking and photo fields may be null or absent where not applicable. Photo proof is not guaranteed for an authorized admin status override.
 
