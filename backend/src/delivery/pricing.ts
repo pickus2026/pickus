@@ -9,8 +9,17 @@ export function straightDistance(a: Point, b: Point) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
   return 6371000 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(Math.max(0, 1 - x)));
 }
-export async function pickupRouteMinutes(environment: Environment, rider: Point, pickup: Point) {
-  const approximate = () => Math.max(1, Math.ceil(straightDistance(rider, pickup) * 1.3 / (20000 / 3600) / 60));
+export type PickupRoute = { etaMinutes: number; distanceMeters: number; distanceSource: 'road_route' | 'approximate' | 'sandbox_estimate' };
+export async function pickupRouteDetails(environment: Environment, rider: Point, pickup: Point): Promise<PickupRoute> {
+  const approximate = (): PickupRoute => {
+    const distanceMeters = Math.ceil(straightDistance(rider, pickup) * 1.3);
+    return { etaMinutes: Math.max(1, Math.ceil(distanceMeters / (20000 / 3600) / 60)), distanceMeters,
+      distanceSource: environment === 'test' ? 'sandbox_estimate' : 'approximate' };
+  };
+  const roadRoute = (distance: number, seconds: number): PickupRoute => {
+    if (!Number.isFinite(distance) || distance < 0 || !Number.isFinite(seconds) || seconds < 0) throw new Error('Invalid route');
+    return { etaMinutes: Math.max(1, Math.ceil(seconds / 60)), distanceMeters: Math.ceil(distance), distanceSource: 'road_route' };
+  };
   if (environment === 'test') return approximate();
   const routing = process.env.DELIVERY_OSRM_URL;
   if (routing) {
@@ -20,14 +29,17 @@ export async function pickupRouteMinutes(environment: Environment, rider: Point,
     try {
       const response = await fetch(`${routing.replace(/\/+$/, '')}/route/v1/driving/${coordinates}?overview=false`, { signal: AbortSignal.timeout(5000), redirect: 'error' });
       if (!response.ok) throw new Error('Routing failed');
-      const body = await response.json() as { routes?: { duration: number }[] };
-      const seconds = body.routes?.[0]?.duration;
-      if (!Number.isFinite(seconds) || seconds! < 0) throw new Error('Invalid route');
-      return Math.max(1, Math.ceil(seconds! / 60));
+      const body = await response.json() as { routes?: { distance: number; duration: number }[] };
+      const route = body.routes?.[0];
+      if (!route) throw new Error('Invalid route');
+      return roadRoute(route.distance, route.duration);
     } catch { return approximate(); }
   }
   if (process.env.GOOGLE_MAPS_API_KEY) {
-    try { return Math.max(1, Math.ceil((await drivingRoute(rider, pickup)).durationSeconds / 60)); }
+    try {
+      const route = await drivingRoute(rider, pickup);
+      return roadRoute(route.distanceMeters, route.durationSeconds);
+    }
     catch { return approximate(); }
   }
   return approximate();

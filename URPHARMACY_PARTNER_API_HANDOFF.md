@@ -6,7 +6,7 @@ Partner implementation handoff • Version 1.1 • 20 December 2026
 
 This document explains the delivery APIs Pickus provides and the webhook receiver UrPharmacy must implement. UrPharmacy requests a delivery when a prepaid medicine parcel is ready; Pickus handles rider dispatch and sends delivery updates back to UrPharmacy.
 
-**Next action for UrPharmacy:** provide a public HTTPS test webhook URL and a technical contact. Pickus will configure that URL and supply a test API key and webhook signing secret separately. Live access follows joint testing and sign-off. The endpoint below is the configured integration address; hosted availability and credentials must be confirmed by Pickus before testing starts.
+**Next action:** UrPharmacy has provided its live webhook URL, `https://urpharmacy.up.railway.app/delivery/webhook`. Pickus must configure it on the hosted backend, confirm credentials and webhook delivery, and share the live API key and signing secret separately through a secure channel. A test webhook URL and technical contact are still needed for joint test acceptance. The endpoint below is the configured integration address; hosted availability and credentials must be confirmed by Pickus before testing starts.
 
 ## 1 What each team provides
 
@@ -181,6 +181,12 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
     "trackingUrl": "<HTTPS_STATUS_PAGE>",
     "pickupEtaMinutes": 15,
     "deliveryEtaMinutes": 35,
+    "pickupDistanceMeters": 5000,
+    "pickupDistanceKm": 5,
+    "pickupDistanceSource": "sandbox_estimate",
+    "customerDistanceMeters": 7000,
+    "customerDistanceKm": 7,
+    "customerDistanceSource": "sandbox_estimate",
     "etaType": "estimate_not_guarantee",
     "reason": null
   }
@@ -189,8 +195,8 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
 
 | Event type | UrPharmacy action |
 | --- | --- |
-| rider_assigned | Show rider name, phone, vehicle, tracking URL and estimated pickup/delivery time |
-| rider_location | Update the rider marker using data.location |
+| rider_assigned | Show rider name, phone, vehicle, tracking URL, estimated pickup/delivery time and rider-to-shop and rider-to-customer distances |
+| rider_location | Update the rider marker using data.location and both live distance values |
 | status_updated | Save the newer version; for arrival updates, use `data.arrivalStage` (`shop` or `customer`) and `data.message` to show that the rider reached the stop. Arrival updates retain the current partner status. |
 | picked_up | Mark parcel picked up; store data.photoUrl when present |
 | delivered | Mark delivery completed; store data.photoUrl when present |
@@ -202,6 +208,14 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
 For `picked_up` and `delivered`, `data.photoUrl` is a signed proof-photo link when a photo exists. For `rider_assigned`, `data.pickupEtaMinutes` estimates minutes from the rider's fresh GPS position to the shop using the road route in live mode when available; otherwise it uses an approximate distance and speed estimate so route-service failure does not block assignment. `data.deliveryEtaMinutes` adds the quoted shop-to-customer travel time. Test mode uses an approximate route estimate. These are estimates, not guarantees; `etaType` is `estimate_not_guarantee`. The latest order response includes the assignment ETA fields for reconciliation (null before assignment). For `failed` and `cancelled`, `data.reason` describes the outcome. `data.status` gives the current partner status for every event; `status_updated` may keep the same status while its version increases. `rider_location` includes `data.location` instead of rider and tracking fields.
 
 Failure reasons include no_rider_found, rider_cancelled and customer_not_reachable. An unassigned order can fail when its assignment deadline expires. Rider, tracking and photo fields may be null or absent where not applicable. Photo proof is not guaranteed for an authorized admin status override.
+
+### Rider-to-shop distance with assignment ETA
+
+The `rider_assigned` event includes `data.pickupDistanceMeters`, `data.pickupDistanceKm` (metres divided by 1000), and `data.pickupDistanceSource`. These measure the assigned rider's GPS position to the shop at acceptance time. ETA and distance use the same route response. This is separate from the quoted shop-to-customer delivery distance.
+
+`pickupDistanceSource` is `road_route` when OSRM or Google Routes supplies the driving distance, `approximate` when live routing is unavailable and a geographic estimate is used, or `sandbox_estimate` in test mode. Show approximate values as estimates. Road distance is the routing provider's calculated route length, not a guarantee of the rider's eventual travelled distance.
+
+`rider_assigned` and `GET /orders/{bookingId}` also include `customerDistanceMeters`, `customerDistanceKm`, and `customerDistanceSource`, measuring rider to customer at assignment. Both sets of fields are `null` before assignment or for historical assignments without stored distance. These are assignment snapshots. Subsequent `rider_location` events provide new distances from the latest rider position without changing the assignment snapshot. No rider distance is supplied at quote time because a rider has not yet been assigned. See [rider distance integration](PARTNER_RIDER_DISTANCE_INTEGRATION.md) for the full connection flow.
 
 ### Verify and acknowledge every event
 
@@ -237,17 +251,23 @@ GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may 
     "longitude": 77.436162,
     "accuracyMeters": 15,
     "capturedAt": "<ISO_8601_UTC>"
-  }
+  },
+  "pickupDistanceMeters": 3250,
+  "pickupDistanceKm": 3.25,
+  "pickupDistanceSource": "sandbox_estimate",
+  "customerDistanceMeters": 7000,
+  "customerDistanceKm": 7,
+  "customerDistanceSource": "sandbox_estimate"
 }
 ```
 
 The rider app sends GPS updates approximately every 10 seconds while signed in, online and in the foreground. GPS, connectivity and app lifecycle can delay updates; this is not a guaranteed background tracking service. Arrival/proof actions may refresh GPS sooner.
 
-Each accepted fresh position may queue a signed rider_location event, limited to one event per booking per 10 seconds. Its data contains bookingId, externalOrderId, status and the location object shown above. It uses the same signature and ordered delivery rules as other events. Status and location events share the booking version sequence; location events do not change the delivery status.
+Each accepted fresh position may queue a signed rider_location event, limited to one event per booking per 10 seconds. Its data contains bookingId, externalOrderId, status, the location object and both distance sets shown above. It uses the same signature and ordered delivery rules as other events. Status and location events share the booking version sequence; location events do not change the delivery status.
 
 Fresh, precise rider GPS within 200 metres of the shop (`accepted` booking) or customer (`picked_up` booking) queues a signed `status_updated` arrival webhook without waiting for the rider to press the arrival button. The webhook includes `data.arrivalStage: "shop"` and `data.message: "Rider has reached the shop."`, or `data.arrivalStage: "customer"` and `data.message: "Rider has reached the customer location."`. Each stop's arrival notification is queued once per booking. The rider's **Reached shop** or **Reached customer** button continues the internal pickup/delivery workflow; it does not repeat an already queued arrival notification. UrPharmacy should display or notify the corresponding message once per event ID. Live GPS updates currently depend on the rider app running with location access; continuous tracking while the app is suspended is not guaranteed.
 
-When no fresh accurate position is available, location is null and locationState is unavailable. After the assignment ends or the order is completed/cancelled/returned, trackingActive is false, location is null and locationState is inactive. Do not keep displaying an old marker as live; show capturedAt and clear or mark stale data. Location is available only for bookings accessible with your environment's API key. The public tracking URL remains a status page.
+When no fresh accurate position is available, location is null, live distance fields are null and locationState is unavailable. After the assignment ends or the order is completed/cancelled/returned, trackingActive is false, location and live distance fields are null and locationState is inactive. Do not keep displaying an old marker or distance as live; show capturedAt and clear or mark stale data. Location is available only for bookings accessible with your environment's API key. The public tracking URL remains a status page.
 
 This location endpoint and event require deployment of the updated backend and rider APK. Confirm their availability with Pickus before enabling them in your application.
 

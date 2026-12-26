@@ -6,7 +6,8 @@ test('partner location events are ten-second-limited and stop after delivery', a
   const events: any[] = [];
   let reads = 0;
   const captain: any = { latitude: 11.519647, longitude: 77.436162, locationAccuracy: 15, locationUpdatedAt: new Date() };
-  const order: any = { id: 'order', externalOrderId: 'UR-123', captainId: 'rider', environment: 'test', status: 'accepted', activeCaptainKey: 'test:rider', version: 1 };
+  const order: any = { id: 'order', externalOrderId: 'UR-123', captainId: 'rider', environment: 'test', status: 'accepted', activeCaptainKey: 'test:rider', version: 1,
+    pickup: { latitude: 11.52, longitude: 77.44 }, dropoff: { latitude: 11.53, longitude: 77.45 }, events: [] };
   const db: any = {
     $queryRaw: async () => [],
     captainAccount: { findUnique: async () => { reads++; return captain; } },
@@ -24,12 +25,16 @@ test('partner location events are ten-second-limited and stop after delivery', a
   assert.equal(location.trackingActive, true);
   assert.equal(location.refreshIntervalSeconds, 10);
   assert.equal(location.location?.latitude, captain.latitude);
+  assert.ok(location.pickupDistanceKm >= 0);
+  assert.ok(location.customerDistanceKm > 0);
   await assert.rejects(partnerRiderLocation(db, 'live', 'order'), /not found/);
   await publishRiderLocation(db, 'rider', 'test');
   await publishRiderLocation(db, 'rider', 'test');
   assert.equal(events.length, 1);
   assert.equal(events[0].type, 'rider_location');
   assert.equal(events[0].payload.location.longitude, captain.longitude);
+  assert.ok(events[0].payload.pickupDistanceMeters >= 0);
+  assert.ok(events[0].payload.customerDistanceMeters > 0);
   events[0].createdAt = new Date(Date.now() - 11000);
   await publishRiderLocation(db, 'rider', 'test');
   assert.equal(events.length, 2);

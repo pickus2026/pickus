@@ -4,11 +4,13 @@
 | --- | --- |
 | Integration setup | Pickus partner API URL, test API key, webhook signing secret. Live setup-kku separate key and secret. |
 | Order create response | Pickus `bookingId`, UrPharmacy `externalOrderId`, current status, delivery fare, status tracking URL. |
-| Rider assigned | Rider name, phone, vehicle number, pickup ETA, delivery ETA, tracking URL. |
+| Rider assigned | Rider name, phone, vehicle number, pickup ETA, delivery ETA, rider-to-shop kilometres/metres and distance source, tracking URL. |
 | Delivery progress | Rider location (fresh GPS irundha), shop/customer reached update, picked up/delivered status, available proof-photo link. |
 | Delivery issue | Failed/cancelled status and reason; return status irundha adhuvum. |
 
 Pickup ETA rider-oda location-lendhu shop varaikum estimate. Delivery ETA adhoda shop-lendhu customer varaikum travel estimate serthadhu. Ivai guaranteed arrival times illa.
+
+`pickupDistanceKm`, `pickupDistanceMeters`, `pickupDistanceSource` fields rider accept panna nerathula rider-to-shop distance-ai kodukkum. `road_route` na road routing provider distance; `approximate` / `sandbox_estimate` na estimate-nu display pannanum. Idhu assignment-time snapshot; live remaining-distance update illa. Order details API-layum same fields varum; assignment-ku munnadi null.
 
 ## Avanga epdi receive pannuvanga
 

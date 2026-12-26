@@ -2,6 +2,8 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { maxLocationAgeMs, maxLocationAccuracyMeters, withinStopRadius } from './dispatch.js';
 import { publicBase } from './config.js';
 import { getOrder, partnerStatus } from './service.js';
+import { pickupRouteDetails } from './pricing.js';
+import type { Environment } from './config.js';
 
 const activeStatuses = ['accepted', 'at_pickup', 'picked_up', 'at_delivery', 'return_requested'];
 const activeOrder = (order: { status: string; activeCaptainKey: string | null }) =>
@@ -16,14 +18,26 @@ function coordinates(captain: { latitude: number | null; longitude: number | nul
     accuracyMeters: captain.locationAccuracy, capturedAt: captain.locationUpdatedAt.toISOString() };
 }
 
+async function distances(environment: string, location: { latitude: number; longitude: number }, order: { pickup: unknown; dropoff: unknown }) {
+  const rider = { latitude: location.latitude, longitude: location.longitude };
+  const [shop, customer] = await Promise.all([
+    pickupRouteDetails(environment as Environment, rider, order.pickup as { latitude: number; longitude: number }),
+    pickupRouteDetails(environment as Environment, rider, order.dropoff as { latitude: number; longitude: number })
+  ]);
+  return { pickupDistanceMeters: shop.distanceMeters, pickupDistanceKm: shop.distanceMeters / 1000,
+    pickupDistanceSource: shop.distanceSource, customerDistanceMeters: customer.distanceMeters,
+    customerDistanceKm: customer.distanceMeters / 1000, customerDistanceSource: customer.distanceSource };
+}
+
 export async function partnerRiderLocation(db: PrismaClient, environment: string, id: string) {
   const order = await getOrder(db, environment, id);
   const trackingActive = !!order.captainId && activeOrder(order);
   const captain = trackingActive ? await db.captainAccount.findUnique({ where: { id: order.captainId! } }) : null;
   const location = coordinates(captain);
+  const routeDistances = location ? await distances(environment, location, order) : null;
   return { bookingId: order.id, externalOrderId: order.externalOrderId, environment: order.environment,
     status: partnerStatus(order.status), trackingActive, refreshIntervalSeconds: 10,
-    location, locationState: !trackingActive ? 'inactive' : location ? 'available' : 'unavailable' };
+    location, locationState: !trackingActive ? 'inactive' : location ? 'available' : 'unavailable', ...routeDistances };
 }
 
 // GPS writes may be more frequent during arrival/proof checks. Queue at most one
@@ -55,9 +69,10 @@ export async function publishRiderLocation(db: PrismaClient, captainId: string, 
     }
     const previous = await tx.deliveryEvent.findFirst({ where: { orderId: order.id, type: 'rider_location' }, orderBy: { createdAt: 'desc' } });
     if (previous && Date.now() - previous.createdAt.getTime() < 10000) return;
+    const routeDistances = await distances(environment, location, order);
     const updated = await tx.deliveryOrder.update({ where: { id: order.id }, data: { version: { increment: 1 } }, select: { version: true } });
     await tx.deliveryEvent.create({ data: { orderId: order.id, environment, version: updated.version, type: 'rider_location',
       payload: { bookingId: order.id, externalOrderId: order.externalOrderId,
-        status: partnerStatus(order.status), location } } });
+        status: partnerStatus(order.status), location, ...routeDistances } } });
   });
 }
