@@ -5,6 +5,35 @@ import 'package:geolocator/geolocator.dart';
 import 'package:captain/src/features/order_details/pickup_navigation_view.dart';
 
 void main() {
+  testWidgets('customer address expands while the map stays visible', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: PickupNavigationView(
+      orderId: '',
+      pickup: false,
+      destination: const {
+        'name': 'Customer', 'address': '12 Long Street, Second Floor',
+        'area': 'Erode', 'plusCode': '7J3V8P2J+2C',
+      },
+      positionReader: () async => throw Exception('GPS unavailable'),
+      onArrived: () async {},
+      onModules: () {},
+    )));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Customer location'), findsOneWidget);
+    expect(find.text('12 Long Street, Second Floor, Erode, 7J3V8P2J+2C'), findsNothing);
+    await tester.tap(find.text('Customer location'));
+    await tester.pump();
+    expect(find.text('12 Long Street, Second Floor, Erode, 7J3V8P2J+2C'), findsOneWidget);
+    expect(find.text('Destination coordinates are unavailable.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Customer location'));
+    await tester.pump();
+    expect(find.text('12 Long Street, Second Floor, Erode, 7J3V8P2J+2C'), findsNothing);
+  });
+
   testWidgets('admin-confirmed shop arrival can continue without GPS', (
     tester,
   ) async {

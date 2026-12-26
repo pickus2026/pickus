@@ -46,6 +46,16 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
   bool openingNavigation = false;
   bool specialAccount = false;
   bool arrivalLocationPublished = false;
+  bool customerLocationExpanded = false;
+
+  String get destinationAddress {
+    final parts = [
+      widget.destination?['address'],
+      widget.destination?['area'],
+      widget.destination?['plusCode'],
+    ].whereType<String>().map((part) => part.trim()).where((part) => part.isNotEmpty);
+    return parts.isEmpty ? 'Address unavailable' : parts.join(', ');
+  }
 
   bool get gpsExempt => widget.testMode || specialAccount;
 
@@ -376,16 +386,20 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                                     color: ink,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${widget.destination?['address'] ?? widget.destination?['area'] ?? 'Address unavailable'}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: muted,
+                                if (widget.pickup) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    destinationAddress,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11, color: muted),
                                   ),
-                                ),
+                                ] else
+                                  TextButton.icon(
+                                    onPressed: () => setState(() => customerLocationExpanded = !customerLocationExpanded),
+                                    icon: Icon(customerLocationExpanded ? Icons.expand_less : Icons.expand_more, size: 18),
+                                    label: const Text('Customer location'),
+                                  ),
                               ],
                             ),
                           ),
@@ -399,6 +413,20 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                         ],
                       ),
                     ),
+                    if (!widget.pickup && customerLocationExpanded)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        padding: const EdgeInsets.all(10),
+                        constraints: const BoxConstraints(maxHeight: 96),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF2FAFD),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: SingleChildScrollView(
+                          child: SelectableText(destinationAddress),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(8, 4, 8, 14),
                       child: IntrinsicHeight(
@@ -450,10 +478,12 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
                           : GoogleMap(
                               onMapCreated: (controller) {
                                 mapController = controller;
-                                if (mounted) setState(() {
-                                  mapReady = true;
-                                  mapSlow = false;
-                                });
+                                if (mounted) {
+                                  setState(() {
+                                    mapReady = true;
+                                    mapSlow = false;
+                                  });
+                                }
                                 mapDelayTimer?.cancel();
                                 _fitRoute();
                               },

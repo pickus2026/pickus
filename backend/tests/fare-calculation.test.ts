@@ -31,7 +31,7 @@ test('road fare respects included km, paise rounding, commission and incentive',
   }
 });
 
-test('UrPharmacy flat fare stays at 2400 paise across distances', async () => {
+test('UrPharmacy fare includes 2 km for 2400 paise and charges 1200 per extra km', async () => {
   const previousKey = process.env.GOOGLE_MAPS_API_KEY;
   const previousRouting = process.env.DELIVERY_OSRM_URL;
   const originalFetch = globalThis.fetch;
@@ -43,11 +43,11 @@ test('UrPharmacy flat fare stays at 2400 paise across distances', async () => {
     const pricing: any = { enabled: true, taxIncluded: true, baseFeePaise: 5000, includedMeters: 2000,
       perKmPaise: 1000, minimumFeePaise: 5000, commissionPercent: 0, nightChargePaise: 500,
       incentivePaise: 0, version: 1 };
-    for (const meters of [1000, 5000, 38000]) {
+    for (const [meters, fare] of [[1000, 2400], [2000, 2400], [2100, 2520], [2500, 3000], [3000, 3600], [5000, 6000]]) {
       distance = meters;
       const result = await priceRoute('live', { latitude: 11.305811, longitude: 77.703288 },
-        { latitude: 11.3391202, longitude: 77.7105902 }, pricing, 2400);
-      assert.equal(result.farePaise, 2400);
+        { latitude: 11.3391202, longitude: 77.7105902 }, pricing, true);
+      assert.equal(result.farePaise, fare);
       assert.equal(result.distanceMeters, meters);
     }
   } finally {

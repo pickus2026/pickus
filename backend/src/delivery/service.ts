@@ -37,12 +37,12 @@ export function captainOrder(o: Order) {
     events: o.events.filter(e => e.type !== 'rider_location').map(e => ({ status: (e.payload as any).internalStatus, at: e.createdAt.toISOString() })), failureReason: o.failureReason,
     returnRequired: !!o.pickupAt && ['failed', 'return_requested'].includes(o.status), partner: o.environment === 'test' && o.externalOrderId.startsWith('demo:') ? 'demo' : 'urpharmacy', environment: o.environment };
 }
-export async function createQuote(db: PrismaClient, environment: Environment, raw: unknown, fixedFarePaise?: number) {
+export async function createQuote(db: PrismaClient, environment: Environment, raw: unknown, urPharmacyPricing = false) {
   const body = quoteInput.parse(raw), pricing = awsDeliverySettingsEnabled()
     ? await awsDeliverySettings().pricing(environment)
     : await db.deliveryPricing.findUnique({ where: { environment } });
   if (!pricing) throw new HttpError(503, `Configure ${environment} delivery pricing in the admin panel`);
-  const route = await priceRoute(environment, body.pickup, body.dropoff, pricing, fixedFarePaise);
+  const route = await priceRoute(environment, body.pickup, body.dropoff, pricing, urPharmacyPricing);
   const q = await db.deliveryQuote.create({ data: { ...body, ...route, environment, expiresAt: new Date(Date.now() + 5 * 60 * 60 * 1000) } });
   return { quoteId: q.id, environment, fare: { amountPaise: q.farePaise, currency: 'INR', taxIncluded: true },
     riderEarningsPaise: q.captainFeePaise, incentivePaise: q.incentivePaise, distanceMeters: q.distanceMeters,

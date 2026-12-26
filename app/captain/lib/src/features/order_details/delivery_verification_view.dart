@@ -13,6 +13,7 @@ class DeliveryVerificationView extends StatelessWidget {
     required this.onPhoto,
     required this.onConfirm,
     required this.onUnable,
+    required this.onCallCustomer,
     required this.onModules,
     this.error,
   });
@@ -20,7 +21,7 @@ class DeliveryVerificationView extends StatelessWidget {
   final Uint8List? photo;
   final String? error;
   final ValueChanged<bool> onSealChanged;
-  final VoidCallback onPhoto, onConfirm, onUnable, onModules;
+  final VoidCallback onPhoto, onConfirm, onUnable, onCallCustomer, onModules;
   static const teal = Color(0xFF00BDBF), ink = Color(0xFF151A29);
 
   @override
@@ -116,6 +117,17 @@ class DeliveryVerificationView extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: const TextStyle(fontSize: 12, color: ink),
                       ),
+                      if (!pickup) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: onCallCustomer,
+                            icon: const Icon(Icons.call_outlined),
+                            label: const Text('Call Customer'),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 18),
                       Container(
                         padding: const EdgeInsets.all(14),

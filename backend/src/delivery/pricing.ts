@@ -16,7 +16,7 @@ export async function pickupRouteDetails(_environment: Environment, rider: Point
   return { etaMinutes: Math.ceil(route.durationSeconds / 60),
     distanceMeters: Math.round(route.distanceMeters), distanceSource: 'road_route' };
 }
-export async function priceRoute(environment: Environment, pickup: Point, dropoff: Point, pricing: DeliveryPricing, fixedFarePaise?: number) {
+export async function priceRoute(environment: Environment, pickup: Point, dropoff: Point, pricing: DeliveryPricing, urPharmacyPricing = false) {
   if (!pricing.enabled || !pricing.taxIncluded) throw new HttpError(503, 'Enable tax-inclusive delivery pricing in the admin panel');
   const center = { latitude: numeric('DELIVERY_CENTER_LAT', 11.3410), longitude: numeric('DELIVERY_CENTER_LNG', 77.7172) };
   const radius = numeric('DELIVERY_RADIUS_KM', 25) * 1000;
@@ -47,7 +47,9 @@ export async function priceRoute(environment: Environment, pickup: Point, dropof
   } else throw new HttpError(503, 'Configure road routing before live quotes');
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
   const night = hour >= 22 || hour < 6;
-  const farePaise = fixedFarePaise ?? Math.max(pricing.minimumFeePaise,
+  const farePaise = urPharmacyPricing
+    ? 2400 + Math.round(Math.max(0, distanceMeters - 2000) * 1200 / 1000)
+    : Math.max(pricing.minimumFeePaise,
     pricing.baseFeePaise + Math.round(Math.max(0, distanceMeters - pricing.includedMeters) * pricing.perKmPaise / 1000)
       + (night ? pricing.nightChargePaise : 0));
   if (!Number.isSafeInteger(farePaise) || farePaise > 10000000) throw new HttpError(422, 'Route exceeds fare limit');

@@ -18,6 +18,7 @@ import 'app_palette.dart';
 
 import 'module_catalog.dart';
 import 'captain_api.dart';
+import 'phone_call.dart';
 import '../features/dashboard/home_dashboard_view.dart';
 import '../features/order_details/delivery_task_view.dart';
 import '../features/order_details/delivery_verification_view.dart';
@@ -705,6 +706,17 @@ class _ModuleScreenState extends State<ModuleScreen> {
                 'proofType': 'photo',
               }),
         onUnable: () => go('failed_delivery'),
+        onCallCustomer: () async {
+          final customer = activeOrder?['customer'];
+          final phone = customer is Map
+              ? customer['phone'] ?? customer['phoneNumber']
+              : null;
+          if (normalizedPhone(phone) == null) {
+            message('No customer contact number is available.');
+          } else if (!await openPhoneDialer(phone)) {
+            message('Could not open the phone dialer on this device.');
+          }
+        },
         onModules: () => _showModules(context),
       );
     }

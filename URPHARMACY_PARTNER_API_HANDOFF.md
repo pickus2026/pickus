@@ -54,7 +54,7 @@ Partner routes currently allow 120 requests per minute per source IP, with an ad
 
 ### Request a quote
 
-UrPharmacy partner quotes use the agreed flat delivery charge of **₹24.00** (`fare.amountPaise: 2400`) for every supported delivery, including test and live bookings. Route distance and ETA remain route dependent. The booking and subsequent order lookup retain that quote amount. Existing bookings keep their original saved fare; this change applies to newly created quotes after backend deployment.
+UrPharmacy partner quotes charge **₹24.00 for the first 2 km**, plus **₹12.00 per additional km**, prorated for partial kilometres. The additional distance is calculated from the quoted shop-to-customer route distance. For example, 2 km costs ₹24.00, 2.5 km costs ₹30.00, and 3 km costs ₹36.00. The quote, booking, and subsequent order lookup use the same saved fare. Existing bookings keep their original saved fare; this change applies to newly created quotes after backend deployment.
 
 POST /quote
 
@@ -79,7 +79,7 @@ HTTP 201 returns a response in this shape (all amounts and distances shown are i
 {
   "quoteId": "<QUOTE_UUID>",
   "environment": "test",
-  "fare": { "amountPaise": 2400, "currency": "INR", "taxIncluded": true },
+  "fare": { "amountPaise": 2520, "currency": "INR", "taxIncluded": true },
   "distanceMeters": 2100,
   "distanceSource": "sandbox_estimate",
   "pickupEtaMinutes": 15,
@@ -90,7 +90,7 @@ HTTP 201 returns a response in this shape (all amounts and distances shown are i
 }
 ```
 
-Amounts are integer paise: 2400 paise means INR 24.00. Quotes expire after 5 hours. Use the returned expiresAt timestamp as the booking deadline. The test environment uses an estimated route; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.
+Amounts are integer paise: 2520 paise means INR 25.20 for the illustrative 2.1 km route. Quotes expire after 5 hours. Use the returned expiresAt timestamp as the booking deadline. The test environment uses an estimated route; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.
 
 ### Create the delivery
 
@@ -134,7 +134,7 @@ Booking response shape:
   "version": 0,
   "environment": "test",
   "fare": {
-    "amountPaise": 2400,
+    "amountPaise": 2520,
     "currency": "INR",
     "taxIncluded": true
   },
@@ -153,7 +153,7 @@ Booking response shape:
 }
 ```
 
-The fare above is the agreed fixed price for new UrPharmacy bookings. Save bookingId and externalOrderId together. The tracking URL displays delivery status and refreshes every 30 seconds; it does not provide live rider GPS tracking.
+The fare above is an example for a 2.1 km route; longer routes cost more under the UrPharmacy rate. Save bookingId and externalOrderId together. The tracking URL displays delivery status and refreshes every 30 seconds; it does not provide live rider GPS tracking.
 
 ## 4 Webhook receiver to implement
 

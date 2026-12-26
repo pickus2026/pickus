@@ -196,6 +196,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                                     child: Text(
                                       status ??
                                           'Checking location for nearby orders…',
+                                      textAlign: TextAlign.center,
                                       style: TextStyle(
                                         color:
                                             CaptainApi
@@ -540,21 +541,16 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
             ),
           ],
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const ExcludeSemantics(
-              child: TickerMode(
-                enabled: false,
-                child: BikeLoader(size: 72, color: Color(0xFF00AAB5)),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
+            Center(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const CaptainText(
                     'Live order tracking',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       color: _ink,
                       fontSize: 16,
@@ -573,6 +569,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                           ? const _SearchingOrders()
                           : CaptainText(
                               status ?? 'Checking location for nearby orders…',
+                              textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: _offlineRed,
                                 fontWeight: FontWeight.w700,
@@ -582,6 +579,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                   else
                     const CaptainText(
                       'No active delivery. Go online to receive orders.',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Color(0xFF475569),
                         fontSize: 12,
