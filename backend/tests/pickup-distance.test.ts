@@ -77,7 +77,7 @@ test('assignment persists rider-to-shop kilometres and sends them with ETA to th
     assert.equal(snapshot.pickupDistanceKm, 3.25);
     assert.equal(snapshot.pickupDistanceMeters, 3250);
     assert.equal(snapshot.pickupDistanceSource, 'road_route');
-    assert.equal(snapshot.customerDistanceKm, 3.25);
+    assert.equal('customerDistanceKm' in snapshot, false);
     assert.equal(snapshot.pickupEtaMinutes, 8);
     assert.equal(snapshot.deliveryEtaMinutes, 18);
     let received = false;
@@ -87,7 +87,7 @@ test('assignment persists rider-to-shop kilometres and sends them with ETA to th
       assert.equal(event.data.pickupDistanceKm, 3.25);
       assert.equal(event.data.pickupDistanceMeters, 3250);
       assert.equal(event.data.pickupDistanceSource, 'road_route');
-      assert.equal(event.data.customerDistanceKm, 3.25);
+      assert.equal('customerDistanceKm' in event.data, false);
       assert.equal(event.data.pickupEtaMinutes, 8);
       received = true;
       return new Response('', { status: 200 });

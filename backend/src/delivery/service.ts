@@ -20,8 +20,6 @@ export function partnerOrder(o: Order) {
     pickupEtaMinutes: assignedEta?.pickupEtaMinutes ?? null, deliveryEtaMinutes: assignedEta?.deliveryEtaMinutes ?? null, etaType: assignedEta?.etaType ?? null,
     pickupDistanceMeters: assignedEta?.pickupDistanceMeters ?? null, pickupDistanceKm: assignedEta?.pickupDistanceKm ?? null,
     pickupDistanceSource: assignedEta?.pickupDistanceSource ?? null,
-    customerDistanceMeters: assignedEta?.customerDistanceMeters ?? null, customerDistanceKm: assignedEta?.customerDistanceKm ?? null,
-    customerDistanceSource: assignedEta?.customerDistanceSource ?? null,
     trackingUrl: `${publicBase()}/api/delivery/track/${o.trackingToken}`, pickupPhotoUrl: photo('picked_up'), deliveryPhotoUrl: photo('delivered'),
     pickedUpAt: o.pickupAt, deliveredAt: o.deliveredAt, failureReason: o.failureReason, createdAt: o.createdAt, updatedAt: o.updatedAt };
 }
@@ -80,7 +78,7 @@ export async function book(db: PrismaClient, environment: Environment, raw: unkn
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') { const previous = await existing(db); if (previous) return { order: previous, created: false }; throw new HttpError(409, 'Quote already used'); } throw error;
   }
 }
-async function addEvent(tx: Prisma.TransactionClient, o: Order, type: string, photoId?: string, pickupRoute?: PickupRoute, customerRoute?: PickupRoute) {
+async function addEvent(tx: Prisma.TransactionClient, o: Order, type: string, photoId?: string, pickupRoute?: PickupRoute) {
   const arrivalStage = o.status === 'at_pickup' ? 'shop' : o.status === 'at_delivery' ? 'customer' : null;
   const arrivalAlreadySent = arrivalStage && o.events.some(e => (e.payload as Record<string, unknown>).arrivalStage === arrivalStage);
   const arrival = arrivalAlreadySent ? {} : o.status === 'at_pickup'
@@ -93,9 +91,6 @@ async function addEvent(tx: Prisma.TransactionClient, o: Order, type: string, ph
         pickupDistanceMeters: pickupRoute!.distanceMeters,
         pickupDistanceKm: pickupRoute!.distanceMeters / 1000,
         pickupDistanceSource: pickupRoute!.distanceSource,
-        customerDistanceMeters: customerRoute!.distanceMeters,
-        customerDistanceKm: customerRoute!.distanceMeters / 1000,
-        customerDistanceSource: customerRoute!.distanceSource,
         deliveryEtaMinutes: pickupRoute!.etaMinutes + Math.ceil(o.quote.durationSeconds / 60),
         etaType: 'estimate_not_guarantee' }
     : {};
@@ -148,7 +143,6 @@ export async function move(db: PrismaClient, environment: Environment, c: Captai
     if (admin && body.action === 'accepted') throw new HttpError(400, 'Assign orders through the dispatch workflow');
     if (!admin && o.captainId === c.id && o.events.some(e => (e.payload as any).internalStatus === next)) return o;
     let pickupRoute: PickupRoute | undefined;
-    let customerRoute: PickupRoute | undefined;
     if (next === 'accepted') {
       if (o.status !== 'requested' || o.assignmentDeadline <= new Date()) throw new HttpError(409, 'Order is no longer available');
       if (!c.vehicleNumber) throw new HttpError(400, 'Register your vehicle before accepting an order');
@@ -159,9 +153,6 @@ export async function move(db: PrismaClient, environment: Environment, c: Captai
       pickupRoute = await pickupRouteDetails(environment,
         { latitude: dispatch.captain!.latitude!, longitude: dispatch.captain!.longitude! },
         o.pickup as { latitude: number; longitude: number });
-      customerRoute = await pickupRouteDetails(environment,
-        { latitude: dispatch.captain!.latitude!, longitude: dispatch.captain!.longitude! },
-        o.dropoff as { latitude: number; longitude: number });
     } else if (o.captainId !== c.id) throw new HttpError(404, 'Order not found');
     const transitions: Record<string, string[]> = { requested: ['accepted'], accepted: ['at_pickup', 'failed'], at_pickup: ['picked_up', 'failed'], picked_up: ['at_delivery'], at_delivery: ['delivered', 'failed'], failed: ['return_requested'], return_requested: ['returned'] };
     if (!(transitions[o.status] ?? []).includes(next)) throw new HttpError(409, `Cannot move ${o.status} to ${next}`);
@@ -182,7 +173,7 @@ export async function move(db: PrismaClient, environment: Environment, c: Captai
     if (['delivered', 'returned'].includes(next) || (next === 'failed' && !o.pickupAt)) data.activeCaptainKey = null;
     const savedPhoto = photo ? await tx.deliveryPhoto.create({ data: { orderId: id, stage: next, content: Uint8Array.from(photo) } }) : null;
     const updated = await tx.deliveryOrder.update({ where: { id }, data, include });
-    await addEvent(tx, updated, eventNames[next] ?? 'status_updated', savedPhoto?.id, pickupRoute, customerRoute);
+    await addEvent(tx, updated, eventNames[next] ?? 'status_updated', savedPhoto?.id, pickupRoute);
     if (admin) await tx.auditLog.create({ data: { actorId: admin.actorId, action: 'delivery.status_overridden', resourceId: id, details: { captainId: c.id, environment, previousStatus: o.status, status: next, reason: admin.reason, gpsAndProofOverridden: true } } });
     return getOrder(tx, environment, id);
   }); } catch (error) {

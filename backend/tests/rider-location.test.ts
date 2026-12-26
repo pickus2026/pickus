@@ -26,7 +26,7 @@ test('partner location events are ten-second-limited and stop after delivery', a
   assert.equal(location.refreshIntervalSeconds, 10);
   assert.equal(location.location?.latitude, captain.latitude);
   assert.ok(location.pickupDistanceKm >= 0);
-  assert.ok(location.customerDistanceKm > 0);
+  assert.equal('customerDistanceKm' in location, false);
   await assert.rejects(partnerRiderLocation(db, 'live', 'order'), /not found/);
   await publishRiderLocation(db, 'rider', 'test');
   await publishRiderLocation(db, 'rider', 'test');
@@ -34,7 +34,7 @@ test('partner location events are ten-second-limited and stop after delivery', a
   assert.equal(events[0].type, 'rider_location');
   assert.equal(events[0].payload.location.longitude, captain.longitude);
   assert.ok(events[0].payload.pickupDistanceMeters >= 0);
-  assert.ok(events[0].payload.customerDistanceMeters > 0);
+  assert.equal('customerDistanceMeters' in events[0].payload, false);
   events[0].createdAt = new Date(Date.now() - 11000);
   await publishRiderLocation(db, 'rider', 'test');
   assert.equal(events.length, 2);
@@ -76,12 +76,19 @@ test('GPS entering each stop queues one arrival before rider confirmation', asyn
     db.$transaction = (fn: any) => fn(db);
     await publishRiderLocation(db, 'rider', 'test');
     await publishRiderLocation(db, 'rider', 'test');
+    const beforePickup = events.find(e => e.type === 'rider_location');
+    assert.ok(beforePickup.payload.pickupDistanceMeters >= 0);
+    assert.equal('customerDistanceMeters' in beforePickup.payload, false);
     assert.deepEqual(events.filter(e => e.payload.arrivalStage).map(e => [e.payload.arrivalStage, e.payload.message]),
       [['shop', 'Rider has reached the shop.']]);
     order.status = 'picked_up';
     captain.latitude = 11.53; captain.longitude = 77.45; captain.locationUpdatedAt = new Date();
+    events.find(e => e.type === 'rider_location')!.createdAt = new Date(Date.now() - 11000);
     await publishRiderLocation(db, 'rider', 'test');
     await publishRiderLocation(db, 'rider', 'test');
+    const afterPickup = events.filter(e => e.type === 'rider_location').at(-1);
+    assert.ok(afterPickup.payload.customerDistanceMeters >= 0);
+    assert.equal('pickupDistanceMeters' in afterPickup.payload, false);
     assert.deepEqual(events.filter(e => e.payload.arrivalStage).map(e => [e.payload.arrivalStage, e.payload.message]), [
       ['shop', 'Rider has reached the shop.'], ['customer', 'Rider has reached the customer location.'],
     ]);

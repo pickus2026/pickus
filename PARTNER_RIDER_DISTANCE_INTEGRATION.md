@@ -1,6 +1,6 @@
 # UrPharmacy rider distance and live location integration
 
-This guide describes how UrPharmacy receives the rider's distance to the shop and customer. These fields are available after a rider is assigned. The existing quote distance measures **shop to customer** and is a different value.
+This guide describes how UrPharmacy receives the rider's distance to the current delivery stop. Before pickup, only rider-to-shop distance is sent. After pickup, only rider-to-customer distance is sent. The existing quote distance measures **shop to customer** and is a different value.
 
 ## Connection
 
@@ -11,8 +11,8 @@ UrPharmacy calls Pickus from its backend with `X-API-Key: <test-or-live-key>`. P
 1. Pickus configures `URPHARMACY_LIVE_WEBHOOK_URL=https://urpharmacy.up.railway.app/delivery/webhook` on the hosted backend, together with a distinct live API key and webhook signing secret.
 2. Pickus shares the live API key and webhook signing secret with UrPharmacy through a secure channel after deployment and verification.
 3. UrPharmacy creates a quote and booking using the [full partner API handoff](URPHARMACY_PARTNER_API_HANDOFF.md), then stores `bookingId` with its `externalOrderId`.
-4. When Pickus sends `rider_assigned`, UrPharmacy saves the rider, ETA, and both assignment distance snapshots.
-5. While `trackingActive` is true, UrPharmacy consumes `rider_location` webhooks or polls `GET /orders/{bookingId}/location` every 10 seconds to refresh the map and distances.
+4. When Pickus sends `rider_assigned`, UrPharmacy saves the rider, ETA, and rider-to-shop distance snapshot.
+5. While `trackingActive` is true, UrPharmacy consumes `rider_location` webhooks or polls `GET /orders/{bookingId}/location` every 10 seconds to refresh the map and current-stop distance.
 
 ## Assignment webhook
 
@@ -34,15 +34,12 @@ Pickus POSTs this event to UrPharmacy's configured webhook URL. The numbers belo
     "etaType": "estimate_not_guarantee",
     "pickupDistanceMeters": 3250,
     "pickupDistanceKm": 3.25,
-    "pickupDistanceSource": "road_route",
-    "customerDistanceMeters": 5800,
-    "customerDistanceKm": 5.8,
-    "customerDistanceSource": "road_route"
+    "pickupDistanceSource": "road_route"
   }
 }
 ```
 
-`pickupDistance*` means rider to shop. `customerDistance*` means rider to customer directly from the rider's current position; it is **not** shop to customer. These are snapshots at assignment time. `GET /orders/{bookingId}` returns the same fields at the top level, alongside the ETA fields. Before assignment, those fields are `null`.
+`pickupDistance*` means rider to shop. This is a snapshot at assignment time. The assignment webhook and `GET /orders/{bookingId}` do not contain rider-to-customer distance. `GET /orders/{bookingId}` returns pickup distance alongside ETA; pickup distance is `null` before assignment.
 
 ## Live location and distances
 
@@ -73,16 +70,13 @@ When a fresh rider position is available, the response includes:
   },
   "pickupDistanceMeters": 3250,
   "pickupDistanceKm": 3.25,
-  "pickupDistanceSource": "road_route",
-  "customerDistanceMeters": 5800,
-  "customerDistanceKm": 5.8,
-  "customerDistanceSource": "road_route"
+  "pickupDistanceSource": "sandbox_estimate"
 }
 ```
 
-The signed `rider_location` webhook contains `bookingId`, `externalOrderId`, `status`, `location`, and those same six distance fields under `data`. Pickus queues at most one location webhook per booking per 10 seconds. GPS availability, connectivity, and webhook delivery can delay updates. A polling response calculates distances for the returned fresh position. Use `location.capturedAt` to show freshness.
+The signed `rider_location` webhook contains `bookingId`, `externalOrderId`, `status`, `location`, and the current-stop distance fields under `data`. Before pickup, both webhook and polling response contain only `pickupDistanceMeters`, `pickupDistanceKm`, and `pickupDistanceSource`. After pickup, they contain only `customerDistanceMeters`, `customerDistanceKm`, and `customerDistanceSource`; these measure rider to customer, not shop to customer. Pickus queues at most one location webhook per booking per 10 seconds. GPS availability, connectivity, and webhook delivery can delay updates. A polling response calculates distance for the returned fresh position. Use `location.capturedAt` to show freshness.
 
-When `locationState` is `unavailable` or `inactive`, `location` is `null` and live distance fields are `null`. Clear or mark the previous marker and distances as stale. Stop polling when `trackingActive` is false.
+When `locationState` is `unavailable` or `inactive`, `location` is `null` and live distance fields are omitted. Clear or mark the previous marker and distance as stale. Stop polling when `trackingActive` is false.
 
 ## Distance accuracy and display
 
@@ -94,4 +88,4 @@ Every webhook includes `X-Pickus-Event-Id`, `X-Pickus-Timestamp` (Unix seconds),
 
 ## Integration check
 
-Create a test booking and assign a rider. Confirm that `rider_assigned` and `GET /orders/{bookingId}` contain both assignment distances. Move the rider or simulate a fresh GPS update and confirm that `rider_location` or the location endpoint updates both distances with the position. Verify that unavailable GPS clears live values and that duplicate webhook events do not create duplicate updates. Live testing requires the updated backend deployment, configured routing, and working webhook delivery.
+Create a test booking and assign a rider. Confirm that `rider_assigned` and `GET /orders/{bookingId}` contain only rider-to-shop distance. Before pickup, confirm that `rider_location` and the location endpoint contain only rider-to-shop distance. After pickup, confirm that new updates contain only rider-to-customer distance. Verify that unavailable GPS clears live values and that duplicate webhook events do not create duplicate updates. Live testing requires the updated backend deployment, configured routing, and working webhook delivery.
