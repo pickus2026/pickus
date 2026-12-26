@@ -7,7 +7,8 @@ test('partner location events are ten-second-limited and stop after delivery', a
   let reads = 0;
   const captain: any = { latitude: 11.519647, longitude: 77.436162, locationAccuracy: 15, locationUpdatedAt: new Date() };
   const order: any = { id: 'order', externalOrderId: 'UR-123', captainId: 'rider', environment: 'test', status: 'accepted', activeCaptainKey: 'test:rider', version: 1,
-    pickup: { latitude: 11.52, longitude: 77.44 }, dropoff: { latitude: 11.53, longitude: 77.45 }, events: [] };
+    pickup: { latitude: 11.52, longitude: 77.44 }, dropoff: { latitude: 11.53, longitude: 77.45 },
+    quote: { durationSeconds: 600 }, events: [] };
   const db: any = {
     $queryRaw: async () => [],
     captainAccount: { findUnique: async () => { reads++; return captain; } },
@@ -26,6 +27,8 @@ test('partner location events are ten-second-limited and stop after delivery', a
   assert.equal(location.refreshIntervalSeconds, 10);
   assert.equal(location.location?.latitude, captain.latitude);
   assert.ok(location.pickupDistanceKm >= 0);
+  assert.ok(location.pickupEtaMinutes >= 1);
+  assert.equal(location.deliveryEtaMinutes, location.pickupEtaMinutes + 10);
   assert.equal('customerDistanceKm' in location, false);
   await assert.rejects(partnerRiderLocation(db, 'live', 'order'), /not found/);
   await publishRiderLocation(db, 'rider', 'test');
@@ -34,6 +37,7 @@ test('partner location events are ten-second-limited and stop after delivery', a
   assert.equal(events[0].type, 'rider_location');
   assert.equal(events[0].payload.location.longitude, captain.longitude);
   assert.ok(events[0].payload.pickupDistanceMeters >= 0);
+  assert.equal(events[0].payload.pickupEtaMinutes + 10, events[0].payload.deliveryEtaMinutes);
   assert.equal('customerDistanceMeters' in events[0].payload, false);
   events[0].createdAt = new Date(Date.now() - 11000);
   await publishRiderLocation(db, 'rider', 'test');
@@ -63,7 +67,7 @@ test('GPS entering each stop queues one arrival before rider confirmation', asyn
     const order: any = { id: 'order', externalOrderId: 'UR-123', captainId: 'rider', environment: 'test',
       status: 'accepted', activeCaptainKey: 'test:rider', version: 1, pickup: { latitude: 11.52, longitude: 77.44 },
       dropoff: { latitude: 11.53, longitude: 77.45 }, captain: { name: 'Rider' }, trackingToken: 'token',
-      failureReason: null, events };
+      failureReason: null, quote: { durationSeconds: 600 }, events };
     const db: any = {
       $queryRaw: async () => [],
       captainAccount: { findUnique: async () => captain },
@@ -78,6 +82,8 @@ test('GPS entering each stop queues one arrival before rider confirmation', asyn
     await publishRiderLocation(db, 'rider', 'test');
     const beforePickup = events.find(e => e.type === 'rider_location');
     assert.ok(beforePickup.payload.pickupDistanceMeters >= 0);
+    assert.ok(beforePickup.payload.pickupEtaMinutes >= 1);
+    assert.equal(beforePickup.payload.deliveryEtaMinutes, beforePickup.payload.pickupEtaMinutes + 10);
     assert.equal('customerDistanceMeters' in beforePickup.payload, false);
     assert.deepEqual(events.filter(e => e.payload.arrivalStage).map(e => [e.payload.arrivalStage, e.payload.message]),
       [['shop', 'Rider has reached the shop.']]);
@@ -88,7 +94,12 @@ test('GPS entering each stop queues one arrival before rider confirmation', asyn
     await publishRiderLocation(db, 'rider', 'test');
     const afterPickup = events.filter(e => e.type === 'rider_location').at(-1);
     assert.ok(afterPickup.payload.customerDistanceMeters >= 0);
+    assert.ok(afterPickup.payload.deliveryEtaMinutes >= 1);
+    assert.equal('pickupEtaMinutes' in afterPickup.payload, false);
     assert.equal('pickupDistanceMeters' in afterPickup.payload, false);
+    const customerLocation = await partnerRiderLocation(db, 'test', 'order');
+    assert.ok(customerLocation.deliveryEtaMinutes >= 1);
+    assert.equal('pickupEtaMinutes' in customerLocation, false);
     assert.deepEqual(events.filter(e => e.payload.arrivalStage).map(e => [e.payload.arrivalStage, e.payload.message]), [
       ['shop', 'Rider has reached the shop.'], ['customer', 'Rider has reached the customer location.'],
     ]);

@@ -18,7 +18,7 @@ function coordinates(captain: { latitude: number | null; longitude: number | nul
     accuracyMeters: captain.locationAccuracy, capturedAt: captain.locationUpdatedAt.toISOString() };
 }
 
-async function distanceForStage(environment: string, location: { latitude: number; longitude: number }, order: { status: string; pickupAt: Date | null; pickup: unknown; dropoff: unknown }) {
+async function routeForStage(environment: string, location: { latitude: number; longitude: number }, order: { status: string; pickupAt: Date | null; pickup: unknown; dropoff: unknown; quote: { durationSeconds: number } }) {
   const rider = { latitude: location.latitude, longitude: location.longitude };
   const customerStage = order.status !== 'return_requested' &&
     (!!order.pickupAt || ['picked_up', 'at_delivery'].includes(order.status));
@@ -26,9 +26,15 @@ async function distanceForStage(environment: string, location: { latitude: numbe
     (customerStage ? order.dropoff : order.pickup) as { latitude: number; longitude: number });
   return customerStage
     ? { customerDistanceMeters: route.distanceMeters, customerDistanceKm: route.distanceMeters / 1000,
-        customerDistanceSource: route.distanceSource }
+        customerDistanceSource: route.distanceSource,
+        ...(order.status === 'failed' ? {} : { deliveryEtaMinutes: route.etaMinutes, etaType: 'estimate_not_guarantee' }) }
     : { pickupDistanceMeters: route.distanceMeters, pickupDistanceKm: route.distanceMeters / 1000,
-        pickupDistanceSource: route.distanceSource };
+        pickupDistanceSource: route.distanceSource,
+        ...(['accepted', 'at_pickup'].includes(order.status)
+          ? { pickupEtaMinutes: route.etaMinutes,
+              deliveryEtaMinutes: route.etaMinutes + Math.ceil(order.quote.durationSeconds / 60),
+              etaType: 'estimate_not_guarantee' }
+          : {}) };
 }
 
 export async function partnerRiderLocation(db: PrismaClient, environment: string, id: string) {
@@ -36,10 +42,10 @@ export async function partnerRiderLocation(db: PrismaClient, environment: string
   const trackingActive = !!order.captainId && activeOrder(order);
   const captain = trackingActive ? await db.captainAccount.findUnique({ where: { id: order.captainId! } }) : null;
   const location = coordinates(captain);
-  const routeDistances = location ? await distanceForStage(environment, location, order) : null;
+  const routeDetails = location ? await routeForStage(environment, location, order) : null;
   return { bookingId: order.id, externalOrderId: order.externalOrderId, environment: order.environment,
     status: partnerStatus(order.status), trackingActive, refreshIntervalSeconds: 10,
-    location, locationState: !trackingActive ? 'inactive' : location ? 'available' : 'unavailable', ...routeDistances };
+    location, locationState: !trackingActive ? 'inactive' : location ? 'available' : 'unavailable', ...routeDetails };
 }
 
 // GPS writes may be more frequent during arrival/proof checks. Queue at most one
@@ -71,10 +77,10 @@ export async function publishRiderLocation(db: PrismaClient, captainId: string, 
     }
     const previous = await tx.deliveryEvent.findFirst({ where: { orderId: order.id, type: 'rider_location' }, orderBy: { createdAt: 'desc' } });
     if (previous && Date.now() - previous.createdAt.getTime() < 10000) return;
-    const routeDistances = await distanceForStage(environment, location, order);
+    const routeDetails = await routeForStage(environment, location, order);
     const updated = await tx.deliveryOrder.update({ where: { id: order.id }, data: { version: { increment: 1 } }, select: { version: true } });
     await tx.deliveryEvent.create({ data: { orderId: order.id, environment, version: updated.version, type: 'rider_location',
       payload: { bookingId: order.id, externalOrderId: order.externalOrderId,
-        status: partnerStatus(order.status), location, ...routeDistances } } });
+        status: partnerStatus(order.status), location, ...routeDetails } } });
   });
 }
