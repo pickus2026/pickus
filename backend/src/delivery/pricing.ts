@@ -9,42 +9,14 @@ export function straightDistance(a: Point, b: Point) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
   return 6371000 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(Math.max(0, 1 - x)));
 }
-export type PickupRoute = { etaMinutes: number; distanceMeters: number; distanceSource: 'road_route' | 'approximate' | 'sandbox_estimate' };
-export async function pickupRouteDetails(environment: Environment, rider: Point, pickup: Point): Promise<PickupRoute> {
-  const approximate = (): PickupRoute => {
-    const distanceMeters = Math.ceil(straightDistance(rider, pickup) * 1.3);
-    return { etaMinutes: Math.max(1, Math.ceil(distanceMeters / (20000 / 3600) / 60)), distanceMeters,
-      distanceSource: environment === 'test' ? 'sandbox_estimate' : 'approximate' };
-  };
-  const roadRoute = (distance: number, seconds: number): PickupRoute => {
-    if (!Number.isFinite(distance) || distance < 0 || !Number.isFinite(seconds) || seconds < 0) throw new Error('Invalid route');
-    return { etaMinutes: Math.max(1, Math.ceil(seconds / 60)), distanceMeters: Math.ceil(distance), distanceSource: 'road_route' };
-  };
-  if (environment === 'test') return approximate();
-  const routing = process.env.DELIVERY_OSRM_URL;
-  if (routing) {
-    const base = new URL(routing);
-    if (base.protocol !== 'https:' || base.username || base.password) throw new HttpError(503, 'Configure an HTTPS routing service');
-    const coordinates = `${rider.longitude},${rider.latitude};${pickup.longitude},${pickup.latitude}`;
-    try {
-      const response = await fetch(`${routing.replace(/\/+$/, '')}/route/v1/driving/${coordinates}?overview=false`, { signal: AbortSignal.timeout(5000), redirect: 'error' });
-      if (!response.ok) throw new Error('Routing failed');
-      const body = await response.json() as { routes?: { distance: number; duration: number }[] };
-      const route = body.routes?.[0];
-      if (!route) throw new Error('Invalid route');
-      return roadRoute(route.distance, route.duration);
-    } catch { return approximate(); }
-  }
-  if (process.env.GOOGLE_MAPS_API_KEY) {
-    try {
-      const route = await drivingRoute(rider, pickup);
-      return roadRoute(route.distanceMeters, route.durationSeconds);
-    }
-    catch { return approximate(); }
-  }
-  return approximate();
+export type PickupRoute = { etaMinutes: number; distanceMeters: number; distanceSource: 'road_route' };
+export async function pickupRouteDetails(_environment: Environment, rider: Point, pickup: Point): Promise<PickupRoute> {
+  // Use the same Google driving route as the captain navigation screen.
+  const route = await drivingRoute(rider, pickup);
+  return { etaMinutes: Math.ceil(route.durationSeconds / 60),
+    distanceMeters: Math.round(route.distanceMeters), distanceSource: 'road_route' };
 }
-export async function priceRoute(environment: Environment, pickup: Point, dropoff: Point, pricing: DeliveryPricing) {
+export async function priceRoute(environment: Environment, pickup: Point, dropoff: Point, pricing: DeliveryPricing, fixedFarePaise?: number) {
   if (!pricing.enabled || !pricing.taxIncluded) throw new HttpError(503, 'Enable tax-inclusive delivery pricing in the admin panel');
   const center = { latitude: numeric('DELIVERY_CENTER_LAT', 11.3410), longitude: numeric('DELIVERY_CENTER_LNG', 77.7172) };
   const radius = numeric('DELIVERY_RADIUS_KM', 25) * 1000;
@@ -75,7 +47,7 @@ export async function priceRoute(environment: Environment, pickup: Point, dropof
   } else throw new HttpError(503, 'Configure road routing before live quotes');
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
   const night = hour >= 22 || hour < 6;
-  const farePaise = Math.max(pricing.minimumFeePaise,
+  const farePaise = fixedFarePaise ?? Math.max(pricing.minimumFeePaise,
     pricing.baseFeePaise + Math.round(Math.max(0, distanceMeters - pricing.includedMeters) * pricing.perKmPaise / 1000)
       + (night ? pricing.nightChargePaise : 0));
   if (!Number.isSafeInteger(farePaise) || farePaise > 10000000) throw new HttpError(422, 'Route exceeds fare limit');

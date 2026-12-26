@@ -42,9 +42,11 @@ export async function partnerRiderLocation(db: PrismaClient, environment: string
   const trackingActive = !!order.captainId && activeOrder(order);
   const captain = trackingActive ? await db.captainAccount.findUnique({ where: { id: order.captainId! } }) : null;
   const location = coordinates(captain);
-  const routeDetails = location ? await routeForStage(environment, location, order) : null;
+  const routeDetails = location ? await routeForStage(environment, location, order).catch(() => null) : null;
   return { bookingId: order.id, externalOrderId: order.externalOrderId, environment: order.environment,
     status: partnerStatus(order.status), trackingActive, refreshIntervalSeconds: 10,
+    deliveryKm: order.quote.distanceMeters / 1000, estimatedMinutes: Math.ceil(order.quote.durationSeconds / 60),
+    deliveryDistanceSource: order.quote.distanceSource,
     location, locationState: !trackingActive ? 'inactive' : location ? 'available' : 'unavailable', ...routeDetails };
 }
 
@@ -77,10 +79,12 @@ export async function publishRiderLocation(db: PrismaClient, captainId: string, 
     }
     const previous = await tx.deliveryEvent.findFirst({ where: { orderId: order.id, type: 'rider_location' }, orderBy: { createdAt: 'desc' } });
     if (previous && Date.now() - previous.createdAt.getTime() < 10000) return;
-    const routeDetails = await routeForStage(environment, location, order);
+    const routeDetails = await routeForStage(environment, location, order).catch(() => null);
     const updated = await tx.deliveryOrder.update({ where: { id: order.id }, data: { version: { increment: 1 } }, select: { version: true } });
     await tx.deliveryEvent.create({ data: { orderId: order.id, environment, version: updated.version, type: 'rider_location',
       payload: { bookingId: order.id, externalOrderId: order.externalOrderId,
-        status: partnerStatus(order.status), location, ...routeDetails } } });
+        status: partnerStatus(order.status), location,
+        deliveryKm: order.quote.distanceMeters / 1000, estimatedMinutes: Math.ceil(order.quote.durationSeconds / 60),
+        deliveryDistanceSource: order.quote.distanceSource, ...routeDetails } } });
   });
 }

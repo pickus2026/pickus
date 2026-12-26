@@ -16,7 +16,7 @@ export function partnerRoutes(db: PrismaClient) {
   r.use((req, _res, next) => { (req as PartnerRequest).environment = apiEnvironment(req.get('X-API-Key')); next(); });
   r.post('/quote', async (req, res) => {
     const { riderEarningsPaise: _earnings, incentivePaise: _incentive, ...quote } =
-      await createQuote(db, (req as PartnerRequest).environment!, req.body);
+      await createQuote(db, (req as PartnerRequest).environment!, req.body, 2400);
     res.status(201).json(quote);
   });
   r.post('/orders', async (req, res) => { const result = await book(db, (req as PartnerRequest).environment!, req.body); res.status(result.created ? 201 : 200).json(partnerOrder(result.order)); });

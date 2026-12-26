@@ -54,6 +54,8 @@ Partner routes currently allow 120 requests per minute per source IP, with an ad
 
 ### Request a quote
 
+UrPharmacy partner quotes use the agreed flat delivery charge of **₹24.00** (`fare.amountPaise: 2400`) for every supported delivery, including test and live bookings. Route distance and ETA remain route dependent. The booking and subsequent order lookup retain that quote amount. Existing bookings keep their original saved fare; this change applies to newly created quotes after backend deployment.
+
 POST /quote
 
 ```json
@@ -77,9 +79,7 @@ HTTP 201 returns a response in this shape (all amounts and distances shown are i
 {
   "quoteId": "<QUOTE_UUID>",
   "environment": "test",
-  "fare": { "amountPaise": 5000, "currency": "INR", "taxIncluded": true },
-  "riderEarningsPaise": 4000,
-  "incentivePaise": 0,
+  "fare": { "amountPaise": 2400, "currency": "INR", "taxIncluded": true },
   "distanceMeters": 2100,
   "distanceSource": "sandbox_estimate",
   "pickupEtaMinutes": 15,
@@ -90,7 +90,7 @@ HTTP 201 returns a response in this shape (all amounts and distances shown are i
 }
 ```
 
-Amounts are integer paise: 5000 paise means INR 50.00. Quotes expire after 5 hours. Use the returned expiresAt timestamp as the booking deadline. The test environment uses an estimate; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.
+Amounts are integer paise: 2400 paise means INR 24.00. Quotes expire after 5 hours. Use the returned expiresAt timestamp as the booking deadline. The test environment uses an estimated route; live quotes require configured road routing. Example coordinates and Plus Codes illustrate the request fields; validate actual pharmacy and customer locations before booking.
 
 ### Create the delivery
 
@@ -134,11 +134,14 @@ Booking response shape:
   "version": 0,
   "environment": "test",
   "fare": {
-    "amountPaise": 5000,
+    "amountPaise": 2400,
     "currency": "INR",
     "taxIncluded": true
   },
   "rider": null,
+  "deliveryKm": 2.1,
+  "estimatedMinutes": 7,
+  "deliveryDistanceSource": "sandbox_estimate",
   "trackingUrl": "<HTTPS_STATUS_PAGE>",
   "pickupPhotoUrl": null,
   "deliveryPhotoUrl": null,
@@ -150,7 +153,7 @@ Booking response shape:
 }
 ```
 
-The fare above is illustrative, not a fixed price. Save bookingId and externalOrderId together. The tracking URL displays delivery status and refreshes every 30 seconds; it does not provide live rider GPS tracking.
+The fare above is the agreed fixed price for new UrPharmacy bookings. Save bookingId and externalOrderId together. The tracking URL displays delivery status and refreshes every 30 seconds; it does not provide live rider GPS tracking.
 
 ## 4 Webhook receiver to implement
 
@@ -173,6 +176,9 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
     "bookingId": "<BOOKING_UUID>",
     "externalOrderId": "UR-ORDER-12345",
     "status": "rider_assigned",
+    "deliveryKm": 2.1,
+    "estimatedMinutes": 7,
+    "deliveryDistanceSource": "sandbox_estimate",
     "rider": {
       "name": "Rider Name",
       "phone": "+919876543212",
@@ -183,7 +189,7 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
     "deliveryEtaMinutes": 35,
     "pickupDistanceMeters": 5000,
     "pickupDistanceKm": 5,
-    "pickupDistanceSource": "sandbox_estimate",
+    "pickupDistanceSource": "road_route",
     "etaType": "estimate_not_guarantee",
     "reason": null
   }
@@ -202,7 +208,7 @@ This is an example URL format, not an existing receiver. Pickus sends UTF-8 JSON
 | return_requested | Start the return workflow |
 | returned | Mark the return completed |
 
-For `picked_up` and `delivered`, `data.photoUrl` is a signed proof-photo link when a photo exists. For `rider_assigned`, `data.pickupEtaMinutes` estimates minutes from the rider's fresh GPS position to the shop using the road route in live mode when available; otherwise it uses an approximate distance and speed estimate so route-service failure does not block assignment. `data.deliveryEtaMinutes` adds the quoted shop-to-customer travel time. Test mode uses an approximate route estimate. These are estimates, not guarantees; `etaType` is `estimate_not_guarantee`. The latest order response includes the assignment ETA fields for reconciliation (null before assignment). For `failed` and `cancelled`, `data.reason` describes the outcome. `data.status` gives the current partner status for every event; `status_updated` may keep the same status while its version increases. `rider_location` includes `data.location` instead of rider and tracking fields.
+For `picked_up` and `delivered`, `data.photoUrl` is a signed proof-photo link when a photo exists. For `rider_assigned`, `data.pickupEtaMinutes` estimates minutes from the rider's fresh GPS position to the shop using the same Google road route as captain navigation. Routing must succeed before assignment; no approximate rider distance is sent. `data.deliveryEtaMinutes` adds the quoted shop-to-customer travel time. These are estimates, not guarantees; `etaType` is `estimate_not_guarantee`. The latest order response includes the assignment ETA fields for reconciliation (null before assignment). For `failed` and `cancelled`, `data.reason` describes the outcome. `data.status` gives the current partner status for every event; `status_updated` may keep the same status while its version increases. `rider_location` includes `data.location` instead of rider and tracking fields.
 
 Failure reasons include no_rider_found, rider_cancelled and customer_not_reachable. An unassigned order can fail when its assignment deadline expires. Rider, tracking and photo fields may be null or absent where not applicable. Photo proof is not guaranteed for an authorized admin status override.
 
@@ -210,7 +216,7 @@ Failure reasons include no_rider_found, rider_cancelled and customer_not_reachab
 
 The `rider_assigned` event includes `data.pickupDistanceMeters`, `data.pickupDistanceKm` (metres divided by 1000), and `data.pickupDistanceSource`. These measure the assigned rider's GPS position to the shop at acceptance time. ETA and distance use the same route response. This is separate from the quoted shop-to-customer delivery distance.
 
-`pickupDistanceSource` is `road_route` when OSRM or Google Routes supplies the driving distance, `approximate` when live routing is unavailable and a geographic estimate is used, or `sandbox_estimate` in test mode. Show approximate values as estimates. Road distance is the routing provider's calculated route length, not a guarantee of the rider's eventual travelled distance.
+`pickupDistanceSource` is `road_route` because rider metrics use the same Google driving route as the captain navigation screen, in both test and live environments. No sandbox or straight-line rider distance is sent. The captain screen formats kilometres to one decimal; format `pickupDistanceKm` the same way for display, while retaining the exact `pickupDistanceMeters`. Road distance is the routing provider's calculated route length, not a guarantee of the rider's eventual travelled distance. If routing is unavailable, live location updates can omit route distance and ETA until it recovers.
 
 `GET /orders/{bookingId}` returns these pickup distance fields at the top level; they are `null` before assignment or for historical assignments without stored distance. The assignment webhook and order lookup do not include rider-to-customer distance. Before pickup, `rider_location` events contain updated rider-to-shop distance, `pickupEtaMinutes`, and `deliveryEtaMinutes`. After pickup, they contain rider-to-customer distance and refreshed `deliveryEtaMinutes`; pickup distance and pickup ETA are omitted. No rider distance is supplied at quote time because a rider has not yet been assigned. See [rider distance integration](PARTNER_RIDER_DISTANCE_INTEGRATION.md) for the full connection flow.
 
@@ -232,6 +238,8 @@ Photo URLs are signed and expire after seven days from generation. Download them
 
 ## 5 Rider location updates
 
+For the same shop-to-customer distance shown in the captain app order view, display `deliveryKm` from the booking response, `GET /orders/{bookingId}`, status webhooks, or the live location response. `estimatedMinutes` is the matching quoted shop-to-customer duration. Both stay fixed for the order. `customerDistanceKm` after pickup is a separate, changing rider-to-customer distance: a 46.8 km app order distance and a 48.46 km live rider distance can both be correct. Label the live value separately; do not overwrite the app-matching order distance with it. `deliveryEtaMinutes` remains the changing arrival estimate.
+
 GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may poll this endpoint every 10 seconds for an assigned active booking, or use signed rider_location webhooks. Example response:
 
 ```json
@@ -242,6 +250,9 @@ GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may 
   "status": "rider_assigned",
   "trackingActive": true,
   "refreshIntervalSeconds": 10,
+  "deliveryKm": 2.1,
+  "estimatedMinutes": 7,
+  "deliveryDistanceSource": "sandbox_estimate",
   "locationState": "available",
   "location": {
     "latitude": 11.519647,
@@ -251,7 +262,7 @@ GET /orders/{bookingId}/location uses the same X-API-Key header. UrPharmacy may 
   },
   "pickupDistanceMeters": 3250,
   "pickupDistanceKm": 3.25,
-  "pickupDistanceSource": "sandbox_estimate",
+  "pickupDistanceSource": "road_route",
   "pickupEtaMinutes": 10,
   "deliveryEtaMinutes": 20,
   "etaType": "estimate_not_guarantee"

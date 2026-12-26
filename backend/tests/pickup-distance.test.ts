@@ -4,23 +4,24 @@ import { pickupRouteDetails } from '../src/delivery/pricing.js';
 import { move, partnerOrder } from '../src/delivery/service.js';
 import { deliverEvent } from '../src/delivery/webhooks.js';
 
-test('pickup distance uses provider road metres and explicitly labels fallback estimates', async t => {
+test('pickup distance and ETA use the same Google road route as captain navigation', async t => {
   const previousOsrm = process.env.DELIVERY_OSRM_URL;
   const previousGoogle = process.env.GOOGLE_MAPS_API_KEY;
   const rider = { latitude: 13, longitude: 80 }, shop = { latitude: 13.01, longitude: 80 };
   try {
     process.env.DELIVERY_OSRM_URL = 'https://routing.example';
-    t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ routes: [{ distance: 3250, duration: 450 }] })));
+    process.env.GOOGLE_MAPS_API_KEY = 'test-only';
+    t.mock.method(globalThis, 'fetch', async (_url: unknown, init: RequestInit) => {
+      const request = JSON.parse(String(init.body));
+      assert.deepEqual(request.origin.location.latLng, rider);
+      assert.deepEqual(request.destination.location.latLng, shop);
+      return new Response(JSON.stringify({ routes: [{ distanceMeters: 3250, duration: '450s', polyline: { encodedPolyline: 'test' } }] }));
+    });
     assert.deepEqual(await pickupRouteDetails('live', rider, shop), { etaMinutes: 8, distanceMeters: 3250, distanceSource: 'road_route' });
     t.mock.restoreAll();
-    t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ routes: [{ duration: 450 }] })));
-    const invalid = await pickupRouteDetails('live', rider, shop);
-    assert.equal(invalid.distanceSource, 'approximate');
-    assert.ok(invalid.distanceMeters > 0);
-    t.mock.restoreAll();
     t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
-    assert.deepEqual(await pickupRouteDetails('live', rider, shop), invalid);
-    assert.equal((await pickupRouteDetails('test', rider, shop)).distanceSource, 'sandbox_estimate');
+    await assert.rejects(pickupRouteDetails('live', rider, shop), /Road route is temporarily unavailable/);
+    await assert.rejects(pickupRouteDetails('test', rider, shop), /Road route is temporarily unavailable/);
     t.mock.restoreAll();
     delete process.env.DELIVERY_OSRM_URL;
     process.env.GOOGLE_MAPS_API_KEY = 'test-only';
@@ -40,7 +41,7 @@ test('pickup distance uses provider road metres and explicitly labels fallback e
 
 test('assignment persists rider-to-shop kilometres and sends them with ETA to the partner', async t => {
   const config = {
-    DELIVERY_OSRM_URL: 'https://routing.example', DELIVERY_PUBLIC_URL: 'https://api.example',
+    DELIVERY_OSRM_URL: 'https://routing.example', GOOGLE_MAPS_API_KEY: 'test-only', DELIVERY_PUBLIC_URL: 'https://api.example',
     URPHARMACY_LIVE_ENABLED: 'true', URPHARMACY_LIVE_WEBHOOK_URL: 'https://partner.example/events',
     URPHARMACY_LIVE_WEBHOOK_SECRET: 'test-signing-secret-'.repeat(3),
   };
@@ -54,7 +55,7 @@ test('assignment persists rider-to-shop kilometres and sends them with ETA to th
     const order: any = { id: 'order', externalOrderId: 'partner-order', environment: 'live', status: 'requested',
       version: 0, captainId: null, photos: [], events, trackingToken: 'tracking', failureReason: null,
       assignmentDeadline: new Date(Date.now() + 60000), pickup: { latitude: 13.01, longitude: 80 }, dropoff: { latitude: 13.02, longitude: 80 },
-      quote: { farePaise: 10000, durationSeconds: 600, distanceMeters: 5000 } };
+      quote: { farePaise: 10000, durationSeconds: 600, distanceMeters: 5000, distanceSource: 'road_route' } };
     const db: any = {
       $queryRaw: async () => [],
       captainAccount: { findUnique: async () => captain },
@@ -71,9 +72,12 @@ test('assignment persists rider-to-shop kilometres and sends them with ETA to th
     };
     db.$transaction = (fn: any) => fn(db);
     assert.equal(partnerOrder(order).pickupDistanceKm, null);
-    t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ routes: [{ distance: 3250, duration: 450 }] })));
+    t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ routes: [{ distanceMeters: 3250, duration: '450s', polyline: { encodedPolyline: 'test' } }] })));
     await move(db, 'live', captain, order.id, { action: 'accepted' });
     const snapshot = partnerOrder(order);
+    assert.equal(snapshot.deliveryKm, 5);
+    assert.equal(snapshot.estimatedMinutes, 10);
+    assert.equal(snapshot.deliveryDistanceSource, 'road_route');
     assert.equal(snapshot.pickupDistanceKm, 3.25);
     assert.equal(snapshot.pickupDistanceMeters, 3250);
     assert.equal(snapshot.pickupDistanceSource, 'road_route');
@@ -85,6 +89,9 @@ test('assignment persists rider-to-shop kilometres and sends them with ETA to th
       const event = JSON.parse(String(init?.body));
       assert.equal(event.type, 'rider_assigned');
       assert.equal(event.data.pickupDistanceKm, 3.25);
+      assert.equal(event.data.deliveryKm, 5);
+      assert.equal(event.data.estimatedMinutes, 10);
+      assert.equal(event.data.deliveryDistanceSource, 'road_route');
       assert.equal(event.data.pickupDistanceMeters, 3250);
       assert.equal(event.data.pickupDistanceSource, 'road_route');
       assert.equal('customerDistanceKm' in event.data, false);

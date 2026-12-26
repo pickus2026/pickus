@@ -1,14 +1,24 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { partnerRiderLocation, publishRiderLocation } from '../src/delivery/rider-location.js';
 
-test('partner location events are ten-second-limited and stop after delivery', async () => {
+function mockRoadRoute(t: TestContext) {
+  const oldKey = process.env.GOOGLE_MAPS_API_KEY;
+  process.env.GOOGLE_MAPS_API_KEY = 'test-only';
+  t.after(() => { if (oldKey === undefined) delete process.env.GOOGLE_MAPS_API_KEY; else process.env.GOOGLE_MAPS_API_KEY = oldKey; });
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    routes: [{ distanceMeters: 3250, duration: '450s', polyline: { encodedPolyline: 'test' } }]
+  })));
+}
+
+test('partner location events are ten-second-limited and stop after delivery', async t => {
+  mockRoadRoute(t);
   const events: any[] = [];
   let reads = 0;
   const captain: any = { latitude: 11.519647, longitude: 77.436162, locationAccuracy: 15, locationUpdatedAt: new Date() };
   const order: any = { id: 'order', externalOrderId: 'UR-123', captainId: 'rider', environment: 'test', status: 'accepted', activeCaptainKey: 'test:rider', version: 1,
     pickup: { latitude: 11.52, longitude: 77.44 }, dropoff: { latitude: 11.53, longitude: 77.45 },
-    quote: { durationSeconds: 600 }, events: [] };
+    quote: { durationSeconds: 600, distanceMeters: 46800, distanceSource: 'road_route' }, events: [] };
   const db: any = {
     $queryRaw: async () => [],
     captainAccount: { findUnique: async () => { reads++; return captain; } },
@@ -25,6 +35,9 @@ test('partner location events are ten-second-limited and stop after delivery', a
   const location = await partnerRiderLocation(db, 'test', 'order');
   assert.equal(location.trackingActive, true);
   assert.equal(location.refreshIntervalSeconds, 10);
+  assert.equal(location.deliveryKm, 46.8);
+  assert.equal(location.estimatedMinutes, 10);
+  assert.equal(location.deliveryDistanceSource, 'road_route');
   assert.equal(location.location?.latitude, captain.latitude);
   assert.ok(location.pickupDistanceKm >= 0);
   assert.ok(location.pickupEtaMinutes >= 1);
@@ -35,6 +48,8 @@ test('partner location events are ten-second-limited and stop after delivery', a
   await publishRiderLocation(db, 'rider', 'test');
   assert.equal(events.length, 1);
   assert.equal(events[0].type, 'rider_location');
+  assert.equal(events[0].payload.deliveryKm, 46.8);
+  assert.equal(events[0].payload.estimatedMinutes, 10);
   assert.equal(events[0].payload.location.longitude, captain.longitude);
   assert.ok(events[0].payload.pickupDistanceMeters >= 0);
   assert.equal(events[0].payload.pickupEtaMinutes + 10, events[0].payload.deliveryEtaMinutes);
@@ -58,7 +73,8 @@ test('partner location events are ten-second-limited and stop after delivery', a
   assert.equal(events.length, 2);
 });
 
-test('GPS entering each stop queues one arrival before rider confirmation', async () => {
+test('GPS entering each stop queues one arrival before rider confirmation', async t => {
+  mockRoadRoute(t);
   const oldPublic = process.env.DELIVERY_PUBLIC_URL;
   process.env.DELIVERY_PUBLIC_URL = 'https://api.example';
   try {
@@ -67,7 +83,7 @@ test('GPS entering each stop queues one arrival before rider confirmation', asyn
     const order: any = { id: 'order', externalOrderId: 'UR-123', captainId: 'rider', environment: 'test',
       status: 'accepted', activeCaptainKey: 'test:rider', version: 1, pickup: { latitude: 11.52, longitude: 77.44 },
       dropoff: { latitude: 11.53, longitude: 77.45 }, captain: { name: 'Rider' }, trackingToken: 'token',
-      failureReason: null, quote: { durationSeconds: 600 }, events };
+      failureReason: null, quote: { durationSeconds: 600, distanceMeters: 46800, distanceSource: 'road_route' }, events };
     const db: any = {
       $queryRaw: async () => [],
       captainAccount: { findUnique: async () => captain },
@@ -94,10 +110,12 @@ test('GPS entering each stop queues one arrival before rider confirmation', asyn
     await publishRiderLocation(db, 'rider', 'test');
     const afterPickup = events.filter(e => e.type === 'rider_location').at(-1);
     assert.ok(afterPickup.payload.customerDistanceMeters >= 0);
+    assert.equal(afterPickup.payload.deliveryKm, 46.8);
     assert.ok(afterPickup.payload.deliveryEtaMinutes >= 1);
     assert.equal('pickupEtaMinutes' in afterPickup.payload, false);
     assert.equal('pickupDistanceMeters' in afterPickup.payload, false);
     const customerLocation = await partnerRiderLocation(db, 'test', 'order');
+    assert.equal(customerLocation.deliveryKm, 46.8);
     assert.ok(customerLocation.deliveryEtaMinutes >= 1);
     assert.equal('pickupEtaMinutes' in customerLocation, false);
     assert.deepEqual(events.filter(e => e.payload.arrivalStage).map(e => [e.payload.arrivalStage, e.payload.message]), [

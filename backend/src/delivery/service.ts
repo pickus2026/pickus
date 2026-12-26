@@ -17,6 +17,8 @@ export function partnerOrder(o: Order) {
   const assignedEta = assigned?.payload as Record<string, unknown> | undefined;
   return { bookingId: o.id, externalOrderId: o.externalOrderId, status: partnerStatus(o.status), version: o.version, environment: o.environment,
     fare: { amountPaise: o.quote.farePaise, currency: 'INR', taxIncluded: true }, rider: o.captain,
+    deliveryKm: o.quote.distanceMeters / 1000, estimatedMinutes: Math.ceil(o.quote.durationSeconds / 60),
+    deliveryDistanceSource: o.quote.distanceSource,
     pickupEtaMinutes: assignedEta?.pickupEtaMinutes ?? null, deliveryEtaMinutes: assignedEta?.deliveryEtaMinutes ?? null, etaType: assignedEta?.etaType ?? null,
     pickupDistanceMeters: assignedEta?.pickupDistanceMeters ?? null, pickupDistanceKm: assignedEta?.pickupDistanceKm ?? null,
     pickupDistanceSource: assignedEta?.pickupDistanceSource ?? null,
@@ -35,12 +37,12 @@ export function captainOrder(o: Order) {
     events: o.events.filter(e => e.type !== 'rider_location').map(e => ({ status: (e.payload as any).internalStatus, at: e.createdAt.toISOString() })), failureReason: o.failureReason,
     returnRequired: !!o.pickupAt && ['failed', 'return_requested'].includes(o.status), partner: o.environment === 'test' && o.externalOrderId.startsWith('demo:') ? 'demo' : 'urpharmacy', environment: o.environment };
 }
-export async function createQuote(db: PrismaClient, environment: Environment, raw: unknown) {
+export async function createQuote(db: PrismaClient, environment: Environment, raw: unknown, fixedFarePaise?: number) {
   const body = quoteInput.parse(raw), pricing = awsDeliverySettingsEnabled()
     ? await awsDeliverySettings().pricing(environment)
     : await db.deliveryPricing.findUnique({ where: { environment } });
   if (!pricing) throw new HttpError(503, `Configure ${environment} delivery pricing in the admin panel`);
-  const route = await priceRoute(environment, body.pickup, body.dropoff, pricing);
+  const route = await priceRoute(environment, body.pickup, body.dropoff, pricing, fixedFarePaise);
   const q = await db.deliveryQuote.create({ data: { ...body, ...route, environment, expiresAt: new Date(Date.now() + 5 * 60 * 60 * 1000) } });
   return { quoteId: q.id, environment, fare: { amountPaise: q.farePaise, currency: 'INR', taxIncluded: true },
     riderEarningsPaise: q.captainFeePaise, incentivePaise: q.incentivePaise, distanceMeters: q.distanceMeters,
@@ -96,6 +98,8 @@ async function addEvent(tx: Prisma.TransactionClient, o: Order, type: string, ph
     : {};
   await tx.deliveryEvent.create({ data: { orderId: o.id, version: o.version, environment: o.environment, type,
     payload: { bookingId: o.id, externalOrderId: o.externalOrderId, status: partnerStatus(o.status), internalStatus: o.status,
+      deliveryKm: o.quote.distanceMeters / 1000, estimatedMinutes: Math.ceil(o.quote.durationSeconds / 60),
+      deliveryDistanceSource: o.quote.distanceSource,
       ...arrival, ...assignmentEta,
       rider: o.captain ?? null, trackingUrl: o.environment === 'test' && o.externalOrderId.startsWith('demo:') ? null : `${publicBase()}/api/delivery/track/${o.trackingToken}`, reason: o.failureReason, photoId: photoId ?? null } } });
 }

@@ -30,3 +30,29 @@ test('road fare respects included km, paise rounding, commission and incentive',
     keys.forEach((k, i) => { if (previous[i] === undefined) delete process.env[k]; else process.env[k] = previous[i]; });
   }
 });
+
+test('UrPharmacy flat fare stays at 2400 paise across distances', async () => {
+  const previousKey = process.env.GOOGLE_MAPS_API_KEY;
+  const previousRouting = process.env.DELIVERY_OSRM_URL;
+  const originalFetch = globalThis.fetch;
+  let distance = 1000;
+  try {
+    process.env.GOOGLE_MAPS_API_KEY = 'test-key';
+    delete process.env.DELIVERY_OSRM_URL;
+    globalThis.fetch = async () => new Response(JSON.stringify({ routes: [{ distanceMeters: distance, duration: '100s', polyline: { encodedPolyline: 'abc' } }] }));
+    const pricing: any = { enabled: true, taxIncluded: true, baseFeePaise: 5000, includedMeters: 2000,
+      perKmPaise: 1000, minimumFeePaise: 5000, commissionPercent: 0, nightChargePaise: 500,
+      incentivePaise: 0, version: 1 };
+    for (const meters of [1000, 5000, 38000]) {
+      distance = meters;
+      const result = await priceRoute('live', { latitude: 11.305811, longitude: 77.703288 },
+        { latitude: 11.3391202, longitude: 77.7105902 }, pricing, 2400);
+      assert.equal(result.farePaise, 2400);
+      assert.equal(result.distanceMeters, meters);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.GOOGLE_MAPS_API_KEY; else process.env.GOOGLE_MAPS_API_KEY = previousKey;
+    if (previousRouting === undefined) delete process.env.DELIVERY_OSRM_URL; else process.env.DELIVERY_OSRM_URL = previousRouting;
+  }
+});

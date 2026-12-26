@@ -29,6 +29,9 @@ Pickus POSTs this event to UrPharmacy's configured webhook URL. The numbers belo
     "bookingId": "<BOOKING_UUID>",
     "externalOrderId": "UR-ORDER-12345",
     "status": "rider_assigned",
+    "deliveryKm": 46.8,
+    "estimatedMinutes": 60,
+    "deliveryDistanceSource": "road_route",
     "pickupEtaMinutes": 8,
     "deliveryEtaMinutes": 18,
     "etaType": "estimate_not_guarantee",
@@ -61,6 +64,9 @@ When a fresh rider position is available, the response includes:
   "status": "rider_assigned",
   "trackingActive": true,
   "refreshIntervalSeconds": 10,
+  "deliveryKm": 46.8,
+  "estimatedMinutes": 60,
+  "deliveryDistanceSource": "road_route",
   "locationState": "available",
   "location": {
     "latitude": 11.519647,
@@ -70,7 +76,7 @@ When a fresh rider position is available, the response includes:
   },
   "pickupDistanceMeters": 3250,
   "pickupDistanceKm": 3.25,
-  "pickupDistanceSource": "sandbox_estimate",
+  "pickupDistanceSource": "road_route",
   "pickupEtaMinutes": 10,
   "deliveryEtaMinutes": 20,
   "etaType": "estimate_not_guarantee"
@@ -95,7 +101,9 @@ When `locationState` is `unavailable` or `inactive`, `location` is `null` and li
 
 ## Distance accuracy and display
 
-Kilometres equal metres divided by 1000. `road_route` is a routing provider's calculated driving route length. `approximate` is a live fallback estimate when routing is unavailable. `sandbox_estimate` is the test environment estimate. Display values with `approximate` or `sandbox_estimate` as estimates; even `road_route` is not a measurement of kilometres actually travelled. Do not replace the booking fare or quote distance with these changing values.
+To show the same shop-to-customer number as the captain app's order display, use `deliveryKm` and `estimatedMinutes` from the booking response, status webhook, or live location response. These come from the saved quote and stay fixed during the order. For example, if the app displays 46.8 km and the current rider-to-customer route is 48.46 km, show **46.8 km** for the quoted delivery distance; show **48.46 km** only when labelling it as the live rider-to-customer distance. `deliveryEtaMinutes` is the changing arrival estimate, while `estimatedMinutes` is the quoted shop-to-customer travel time. Do not substitute `customerDistanceKm` for `deliveryKm` in the order-distance display.
+
+Kilometres equal metres divided by 1000. Partner rider distance and ETA use the same Google driving route endpoint as the captain navigation screen, including in the test environment. `distanceSource` is `road_route`; no sandbox or straight-line fallback is sent in rider metrics. The captain screen displays kilometres to one decimal and rounds ETA up to whole minutes. Partners can display the provided kilometre value to one decimal to match the screen while retaining the precise metres field. If Google routing is unavailable, a location update can omit route distance and ETA until routing recovers. Road distance is not a measurement of kilometres actually travelled. Do not replace the booking fare or quote distance with these changing values. Test quotes can still have `distanceSource: "sandbox_estimate"`; use a live API key for live order pricing.
 
 ## Webhook verification
 
