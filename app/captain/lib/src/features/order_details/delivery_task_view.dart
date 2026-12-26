@@ -578,8 +578,10 @@ class DeliveryTaskView extends StatelessWidget {
   );
   Widget _stop(BuildContext context, bool pickup) {
     final destination = _destination(pickup ? 'store' : 'customer');
-    final address =
-        '${destination?['address'] ?? destination?['area'] ?? 'Address unavailable'}';
+    final addressValue = destination?['address']?.toString().trim();
+    final address = addressValue != null && addressValue.isNotEmpty
+        ? addressValue
+        : '${destination?['area'] ?? 'Address unavailable'}';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [

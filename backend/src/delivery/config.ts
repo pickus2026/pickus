@@ -42,7 +42,7 @@ export const pointInput = z.object({
 }).strict();
 export const addressInput = pointInput.extend({
   name: z.string().trim().min(1).max(120), phone: z.string().regex(/^\+?[0-9]{10,15}$/),
-  address: z.string().trim().min(5).max(500), area: z.string().trim().min(1).max(120),
+  address: z.string().trim().max(500).optional(), area: z.string().trim().min(1).max(120),
 }).strict();
 export const quoteInput = z.object({ pickup: pointInput, dropoff: pointInput }).strict();
 export const bookingInput = z.object({

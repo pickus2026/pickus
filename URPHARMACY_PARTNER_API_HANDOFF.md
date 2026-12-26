@@ -122,7 +122,7 @@ POST /orders
 }
 ```
 
-Only PREPAID parcels are supported. Pickup/dropoff coordinates and Plus Codes must match the quote. Use a stable externalOrderId for each UrPharmacy order. A new booking returns HTTP 201; an identical retry returns HTTP 200 with the existing booking. Reusing the ID with changed details returns HTTP 409. After a timeout, retry the unchanged request instead of generating a new order ID.
+Only PREPAID parcels are supported. `pickup.address` and `dropoff.address` are optional; omit them or send an empty string if unavailable. There is no minimum address length. Keep `area`, coordinates, Plus Code, name, and phone. Pickup/dropoff coordinates and Plus Codes must match the quote. Use a stable externalOrderId for each UrPharmacy order. A new booking returns HTTP 201; an identical retry returns HTTP 200 with the existing booking. Reusing the ID with changed details returns HTTP 409. After a timeout, retry the unchanged request instead of generating a new order ID.
 
 Booking response shape:
 
