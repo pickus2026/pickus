@@ -31,9 +31,9 @@ class RiderOverlay(private val context: Context) {
     private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var bubble: FrameLayout? = null
     private var logo: ImageView? = null
-    private var details: LinearLayout? = null
-    private var distanceText: TextView? = null
-    private var earningsText: TextView? = null
+    private var details: FrameLayout? = null
+    private var offerArtwork: FloatingOfferView? = null
+    private var closeControl: View? = null
     private var acceptButton: Button? = null
     private var statusDot: View? = null
     private var paused = false
@@ -57,12 +57,17 @@ class RiderOverlay(private val context: Context) {
         clearAlert()
         offerId = id
         acceptAction = onAccept
-        distanceText?.text = distanceKm?.let { String.format(java.util.Locale.US, "%.1f km", it) } ?: "— km"
-        earningsText?.text = earnings?.let { String.format(java.util.Locale.US, "₹%.2f", it) } ?: "₹—"
+        offerArtwork?.distance = distanceKm?.let { String.format(java.util.Locale.US, "%.1f km", it) } ?: "— km"
+        offerArtwork?.earnings = earnings?.let { String.format(java.util.Locale.US, "₹%.2f", it) } ?: "₹—"
         acceptButton?.isEnabled = true
-        acceptButton?.text = "Accept"
+        offerArtwork?.action = "Accept"
+        acceptButton?.contentDescription = "Accept order, ${offerArtwork?.distance}, earnings ${offerArtwork?.earnings}"
         acceptButton?.setOnClickListener { offerId?.let { acceptAction?.invoke(it) } }
         details?.visibility = View.VISIBLE
+        logo?.visibility = View.GONE
+        closeControl?.visibility = View.GONE
+        statusDot?.visibility = View.GONE
+        bubble?.background = null
         resize(expandedWidth())
         logo?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -103,15 +108,17 @@ class RiderOverlay(private val context: Context) {
             else "Pickus Rider online. Tap to open, or tap close to hide floating orders."
     }
 
-    fun accepting() { tone.stop(); blinking?.cancel(); acceptButton?.isEnabled = false; acceptButton?.text = "…" }
+    fun accepting() { tone.stop(); blinking?.cancel(); acceptButton?.isEnabled = false; offerArtwork?.action = "Wait…"; acceptButton?.contentDescription = "Accepting order" }
     fun accepted() {
-        acceptButton?.text = "✓"
+        offerArtwork?.action = "Done"
         tone.stop()
         (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel()
-        handler.postDelayed({ clearAlert(); openApp() }, 650)
+        clearAlert()
+        openApp()
     }
     fun acceptFailed(message: String) {
-        acceptButton?.text = "Open Rider"
+        offerArtwork?.action = "Open"
+        acceptButton?.contentDescription = "Open Rider to retry"
         acceptButton?.isEnabled = true
         acceptButton?.setOnClickListener { openApp() }
         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
@@ -125,7 +132,7 @@ class RiderOverlay(private val context: Context) {
 
     private fun expandedWidth(): Int {
         val density = context.resources.displayMetrics.density
-        return (340 * density).toInt().coerceAtMost(context.resources.displayMetrics.widthPixels - (16 * density).toInt())
+        return (560 * density).toInt().coerceAtMost(context.resources.displayMetrics.widthPixels - (16 * density).toInt())
     }
 
     private fun resize(target: Int) {
@@ -135,6 +142,8 @@ class RiderOverlay(private val context: Context) {
         val width = context.resources.displayMetrics.widthPixels
         val start = p.width
         val endX = p.x.coerceIn(0, (width - target).coerceAtLeast(0))
+        val idleHeight = (56 * context.resources.displayMetrics.density).toInt()
+        p.height = if (offerId == null) idleHeight else (target * 177f / 1116f).toInt().coerceAtLeast(idleHeight)
         expansion = ValueAnimator.ofInt(start, target).apply {
             duration = 300
             addUpdateListener {
@@ -155,6 +164,13 @@ class RiderOverlay(private val context: Context) {
         offerId = null
         acceptAction = null
         details?.visibility = View.GONE
+        logo?.visibility = View.VISIBLE
+        closeControl?.visibility = View.VISIBLE
+        statusDot?.visibility = View.VISIBLE
+        bubble?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL; setColor(Color.WHITE)
+            setStroke((2 * context.resources.displayMetrics.density).toInt(), Color.rgb(0, 188, 212))
+        }
         resize((56 * context.resources.displayMetrics.density).toInt())
     }
     private val preferences = context.getSharedPreferences("rider_overlay", Context.MODE_PRIVATE)
@@ -206,17 +222,24 @@ class RiderOverlay(private val context: Context) {
             setOnClickListener { tone.stop(); openApp() }
         }
         view.addView(image, FrameLayout.LayoutParams(size, size, Gravity.LEFT or Gravity.CENTER_VERTICAL))
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
-        val distance = TextView(context).apply { textSize = 14f; setTextColor(Color.DKGRAY) }
-        val earnings = TextView(context).apply { textSize = 15f; setTextColor(Color.rgb(22, 163, 74)); setTypeface(null, 1) }
+        val row = FrameLayout(context).apply { visibility = View.GONE }
+        val artwork = FloatingOfferView(context)
+        row.addView(artwork, FrameLayout.LayoutParams(-1, -1))
+        val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val open = View(context).apply {
+            contentDescription = "Open Pickus Rider delivery request"
+            setOnClickListener { tone.stop(); openApp() }
+        }
         val accept = Button(context).apply {
-            text = "Accept"; textSize = 12f; isAllCaps = false
+            text = ""; contentDescription = "Accept order"; isAllCaps = false
+            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            minimumWidth = 0; minimumHeight = 0; setPadding(0, 0, 0, 0)
             setOnClickListener { offerId?.let { acceptAction?.invoke(it) } }
         }
-        row.addView(distance, LinearLayout.LayoutParams(0, size, 1f))
-        row.addView(earnings, LinearLayout.LayoutParams(0, size, 1f))
-        row.addView(accept, LinearLayout.LayoutParams((90 * density).toInt(), size))
-        view.addView(row, FrameLayout.LayoutParams(-1, size).apply { leftMargin = size })
+        actions.addView(open, LinearLayout.LayoutParams(0, -1, .70f))
+        actions.addView(accept, LinearLayout.LayoutParams(0, -1, .30f))
+        row.addView(actions, FrameLayout.LayoutParams(-1, -1))
+        view.addView(row, FrameLayout.LayoutParams(-1, -1))
         view.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE; cornerRadius = size / 2f
             setColor(Color.WHITE); setStroke((2 * density).toInt(), Color.rgb(0, 188, 212))
@@ -245,7 +268,7 @@ class RiderOverlay(private val context: Context) {
         var startY = 0
         var dragged = false
         val slop = ViewConfiguration.get(context).scaledTouchSlop
-        image.setOnTouchListener { _, event ->
+        val dragListener = View.OnTouchListener { target, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX; downY = event.rawY
@@ -267,13 +290,15 @@ class RiderOverlay(private val context: Context) {
                         params.x = if (params.x + params.width / 2 < context.resources.displayMetrics.widthPixels / 2) 0 else context.resources.displayMetrics.widthPixels - params.width
                         preferences.edit().putInt("x", params.x).putInt("y", params.y).apply()
                         try { windows.updateViewLayout(view, params) } catch (_: RuntimeException) { }
-                    } else image.performClick()
+                    } else target.performClick()
                     true
                 }
                 else -> true
             }
         }
-        try { windows.addView(view, params); bubble = view; logo = image; this.params = params; details = row; distanceText = distance; earningsText = earnings; acceptButton = accept; statusDot = dot } catch (_: RuntimeException) { bubble = null; logo = null }
+        image.setOnTouchListener(dragListener)
+        open.setOnTouchListener(dragListener)
+        try { windows.addView(view, params); bubble = view; logo = image; this.params = params; details = row; offerArtwork = artwork; closeControl = close; acceptButton = accept; statusDot = dot } catch (_: RuntimeException) { bubble = null; logo = null }
         applyIdleBorder()
         setPaused(paused)
     }
@@ -285,6 +310,9 @@ class RiderOverlay(private val context: Context) {
         logo = null
         params = null
         details = null
+        offerArtwork = null
+        closeControl = null
+        acceptButton = null
         statusDot = null
         expansion?.cancel()
         try { windows.removeView(view) } catch (_: RuntimeException) { }

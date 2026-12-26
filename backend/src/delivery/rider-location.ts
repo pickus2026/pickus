@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { maxLocationAgeMs, maxLocationAccuracyMeters } from './dispatch.js';
+import { maxLocationAgeMs, maxLocationAccuracyMeters, withinStopRadius } from './dispatch.js';
+import { publicBase } from './config.js';
 import { getOrder, partnerStatus } from './service.js';
 
 const activeStatuses = ['accepted', 'at_pickup', 'picked_up', 'at_delivery', 'return_requested'];
@@ -38,6 +39,20 @@ export async function publishRiderLocation(db: PrismaClient, captainId: string, 
     await tx.$queryRaw`SELECT id FROM "DeliveryOrder" WHERE id = ${candidate.id} FOR UPDATE`;
     const order = await getOrder(tx, environment, candidate.id);
     if (order.captainId !== captainId || !activeOrder(order)) return;
+    const arrivalStage = order.status === 'accepted' ? 'shop' : order.status === 'picked_up' ? 'customer' : null;
+    if (arrivalStage && withinStopRadius(captain, arrivalStage === 'shop' ? order.pickup : order.dropoff)) {
+      const alreadyArrived = order.events.some(event =>
+        (event.payload as Record<string, unknown>).arrivalStage === arrivalStage);
+      if (!alreadyArrived) {
+        const updated = await tx.deliveryOrder.update({ where: { id: order.id }, data: { version: { increment: 1 } }, select: { version: true } });
+        await tx.deliveryEvent.create({ data: { orderId: order.id, environment, version: updated.version, type: 'status_updated',
+          payload: { bookingId: order.id, externalOrderId: order.externalOrderId, status: partnerStatus(order.status),
+            internalStatus: order.status, arrivalStage,
+            message: arrivalStage === 'shop' ? 'Rider has reached the shop.' : 'Rider has reached the customer location.',
+            rider: order.captain ?? null, trackingUrl: `${publicBase()}/api/delivery/track/${order.trackingToken}`,
+            reason: order.failureReason, photoId: null } } });
+      }
+    }
     const previous = await tx.deliveryEvent.findFirst({ where: { orderId: order.id, type: 'rider_location' }, orderBy: { createdAt: 'desc' } });
     if (previous && Date.now() - previous.createdAt.getTime() < 10000) return;
     const updated = await tx.deliveryOrder.update({ where: { id: order.id }, data: { version: { increment: 1 } }, select: { version: true } });

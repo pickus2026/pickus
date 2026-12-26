@@ -30,6 +30,8 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   String? offerSession;
   final minimizedOrders = <String>{};
   String? soundingOffer;
+  bool openingNativeOrder = false;
+  String? openedNativeOrder;
   static const _overlay = MethodChannel('com.rydo.captain/overlay');
   void _syncPresence() {
     if (!foreground && api.availabilityChanges.value == true) return;
@@ -43,20 +45,41 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   }
 
   Future<void> _openNativeAcceptedOrder() async {
+    if (openingNativeOrder || !foreground || api.token == null) return;
+    openingNativeOrder = true;
+    final session = api.token;
     try {
       final id = await _overlay.invokeMethod<String>('takeAcceptedOrder');
-      if (id == null || !mounted || api.token == null) return;
-      final order = await api.request('GET', '/orders/$id');
-      if (!mounted ||
-          order is! Map ||
-          order['captainId'] == null ||
-          !['accepted', 'at_pickup', 'at_delivery'].contains(order['status'])) {
+      if (id == null || !mounted || api.token != session) return;
+      if (id == openedNativeOrder) {
+        await _overlay.invokeMethod<void>('acknowledgeAcceptedOrder', id);
         return;
       }
+      final order = await api.request('GET', '/orders/$id');
+      if (!mounted ||
+          api.token != session ||
+          order is! Map ||
+          order['captainId'] == null ||
+          ![
+            'accepted',
+            'at_pickup',
+            'picked_up',
+            'at_delivery',
+          ].contains(order['status'])) {
+        return;
+      }
+      final navigator = widget.navigatorKey.currentState;
+      if (navigator == null) return;
       api.currentOrderId = id;
-      widget.navigatorKey.currentState?.pushNamed('/order_details');
+      openedNativeOrder = id;
+      silence();
+      setState(() => offer = null);
+      navigator.pushNamed('/order_details');
+      await _overlay.invokeMethod<void>('acknowledgeAcceptedOrder', id);
     } catch (_) {
-      /* The regular order refresh remains available. */
+      // Keep the native handoff until verification and navigation succeed.
+    } finally {
+      openingNativeOrder = false;
     }
   }
 
@@ -116,6 +139,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
     if (offerSession != api.token) {
       offerSession = api.token;
       minimizedOrders.clear();
+      openedNativeOrder = null;
     }
     if (!api.enabled || api.token == null) {
       await _notifyOverlay(null);
@@ -126,6 +150,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
     polling = true;
     final session = api.token;
     try {
+      await _openNativeAcceptedOrder();
       // GPS refresh can take several seconds. Fetch offers using the last
       // uploaded location while the refresh proceeds independently.
       unawaited(api.syncDispatchLocation(force: refreshLocation));

@@ -65,13 +65,13 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
     child: Row(
       children: [
         Container(
-          width: 33,
-          height: 33,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             color: color.withValues(alpha: .10),
             shape: BoxShape.circle,
           ),
-          child: Icon(Icons.location_on_rounded, color: color, size: 26),
+          child: Icon(Icons.location_on_rounded, color: color, size: 29),
         ),
         const SizedBox(width: 7),
         Expanded(
@@ -81,7 +81,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
               Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -89,7 +89,11 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                 detail,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF404964)),
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF202437),
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ],
           ),
@@ -105,7 +109,23 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
     bool timer = false,
   }) => Row(
     children: [
-      Icon(icon, color: color, size: 27),
+      Container(
+        width: 39,
+        height: 39,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF9FCFF),
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFFE3EDF5)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x180D5487),
+              blurRadius: 5,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Icon(icon, color: color, size: 29),
+      ),
       const SizedBox(width: 7),
       Expanded(
         child: Column(
@@ -119,12 +139,27 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: timer ? 19 : 12,
-                color: timer ? const Color(0xFFD70022) : ink,
-                fontWeight: FontWeight.w800,
+            Container(
+              padding: timer
+                  ? const EdgeInsets.symmetric(horizontal: 9, vertical: 1)
+                  : EdgeInsets.zero,
+              decoration: timer
+                  ? BoxDecoration(
+                      color: const Color(0xFFFFDFE7),
+                      borderRadius: BorderRadius.circular(15),
+                    )
+                  : null,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: timer ? 19 : 13,
+                    color: timer ? const Color(0xFFD70022) : ink,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ),
           ],
@@ -156,13 +191,13 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
         child: Container(
           width: double.infinity,
           constraints: const BoxConstraints(maxWidth: 480),
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 15),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(34),
             gradient: const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFFF6F7FF), Colors.white, Color(0xFFF9FAFF)],
+              colors: [Color(0xFFFAFCFF), Color(0xFFFBFDFF), Color(0xFFFCFCFF)],
             ),
             border: Border.all(color: Colors.white, width: 1.5),
             boxShadow: const [
@@ -184,55 +219,74 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00A5C0),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.white, width: 3),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0x330B7795), blurRadius: 6),
-                      ],
+              const SizedBox(height: 5),
+              SizedBox(
+                height: 85,
+                child: Stack(
+                  children: [
+                    const Positioned.fill(
+                      child: CustomPaint(painter: _HeaderWavePainter()),
                     ),
-                    child: const Icon(
-                      Icons.delivery_dining,
-                      color: Colors.white,
-                      size: 29,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    flex: 3,
-                    child: Text(
-                      'New Delivery\nRequest',
-                      style: TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -.6,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF00A5C0),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.white, width: 3),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x330B7795),
+                                  blurRadius: 6,
+                                ),
+                              ],
+                            ),
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: CustomPaint(painter: _RiderIconPainter()),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            flex: 3,
+                            child: Text(
+                              'New Delivery\nRequest',
+                              style: TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -.6,
+                              ),
+                            ),
+                          ),
+                          const Expanded(
+                            flex: 2,
+                            child: SizedBox(
+                              height: 80,
+                              child: CustomPaint(painter: _ParcelPainter()),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const Expanded(
-                    flex: 2,
-                    child: SizedBox(
-                      height: 80,
-                      child: CustomPaint(painter: _ParcelPainter()),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 7),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+                  horizontal: 14,
+                  vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF5F6FF),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFFF5F4FF), Color(0xFFEAEFFF)],
+                  ),
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(color: const Color(0xFFE8ECFF)),
                   boxShadow: const [
@@ -261,7 +315,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                     _stop(
                       'Drop-off',
                       '${dropoff['address'] ?? dropoff['area'] ?? 'Delivery'}',
-                      const Color(0xFFFF3561),
+                      const Color(0xFFFF0072),
                     ),
                   ],
                 ),
@@ -273,8 +327,8 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                     flex: 6,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 14,
+                        horizontal: 18,
+                        vertical: 12,
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
@@ -288,10 +342,10 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                         children: [
                           const Icon(
                             Icons.account_balance_wallet_outlined,
-                            size: 29,
+                            size: 34,
                             color: Color(0xFF242000),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 16),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -299,7 +353,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                                 const Text(
                                   'Earnings',
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -311,7 +365,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                                         ? '₹—'
                                         : '₹${fee.toStringAsFixed(2)}',
                                     style: const TextStyle(
-                                      fontSize: 32,
+                                      fontSize: 36,
                                       fontWeight: FontWeight.w900,
                                       color: Color(0xFF171700),
                                     ),
@@ -324,7 +378,12 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  Container(
+                    width: 1.5,
+                    height: 54,
+                    margin: const EdgeInsets.symmetric(horizontal: 12),
+                    color: const Color(0xFFC6D3E4),
+                  ),
                   Expanded(
                     flex: 5,
                     child: Column(
@@ -332,16 +391,16 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                         _metric(
                           Icons.route_rounded,
                           const Color(0xFF009FFF),
-                          'Delivery distance',
+                          'Distance',
                           km == null
                               ? 'Distance unavailable'
                               : '${estimated ? 'Approx. ' : ''}${km.toStringAsFixed(km < 1 ? 3 : 1)} km',
                         ),
-                        const Divider(height: 15, color: Color(0xFFDDE5F2)),
+                        const Divider(height: 4, color: Color(0xFFDDE5F2)),
                         _metric(
                           Icons.access_time_rounded,
                           const Color(0xFF59617A),
-                          'Respond in',
+                          'Respond In',
                           countdown,
                           timer: true,
                         ),
@@ -373,12 +432,12 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                   key: const ValueKey('accept-order'),
                   onPressed: _busy || seconds == 0 ? null : _accept,
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 60),
+                    minimumSize: const Size(double.infinity, 50),
                     foregroundColor: Colors.white,
                     disabledForegroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
-                      vertical: 12,
+                      vertical: 8,
                     ),
                     shape: const StadiumBorder(),
                   ),
@@ -415,7 +474,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                               : 'Accept Order',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 21,
+                            fontSize: 23,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -440,7 +499,9 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                 key: const ValueKey('decline-order'),
                 onPressed: _busy || seconds == 0 ? null : widget.onReject,
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 48),
+                  minimumSize: const Size(double.infinity, 40),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: const Color(0xFFFFF8FA),
                   foregroundColor: const Color(0xFFD40016),
                   side: const BorderSide(color: Color(0xFFFF1645), width: 1.5),
                   shape: const StadiumBorder(),
@@ -448,7 +509,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                 icon: const Icon(Icons.close_rounded, size: 26),
                 label: const Text(
                   'Decline Order',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                 ),
               ),
               GestureDetector(
@@ -459,6 +520,14 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                 },
                 child: TextButton(
                   onPressed: _busy ? null : widget.onMinimize,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 38),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   child: const FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(
@@ -474,7 +543,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                           'Swipe Left to ',
                           style: TextStyle(
                             color: Color(0xFF63718E),
-                            fontSize: 13,
+                            fontSize: 16,
                             fontStyle: FontStyle.italic,
                           ),
                         ),
@@ -482,7 +551,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                           'Minimize',
                           style: TextStyle(
                             color: Color(0xFFF51B43),
-                            fontSize: 13,
+                            fontSize: 16,
                             fontStyle: FontStyle.italic,
                             fontWeight: FontWeight.w700,
                           ),
@@ -500,15 +569,109 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
   }
 }
 
+class _RiderIconPainter extends CustomPainter {
+  const _RiderIconPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 40, size.height / 40);
+    final line = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 2.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(const Offset(8, 32), 4.5, line);
+    canvas.drawCircle(const Offset(33, 32), 4.5, line);
+    canvas.drawPath(
+      Path()
+        ..moveTo(8, 28)
+        ..lineTo(14, 19)
+        ..lineTo(20, 19)
+        ..lineTo(17, 30)
+        ..lineTo(27, 30)
+        ..lineTo(31, 17)
+        ..lineTo(27, 16),
+      line,
+    );
+    canvas.drawLine(const Offset(30, 22), const Offset(33, 29), line);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(3, 17, 10, 9),
+        const Radius.circular(1.5),
+      ),
+      line,
+    );
+    canvas.drawCircle(const Offset(24, 5), 3.5, Paint()..color = Colors.white);
+    canvas.drawPath(
+      Path()
+        ..moveTo(23, 11)
+        ..lineTo(20, 17)
+        ..lineTo(26, 22)
+        ..lineTo(24, 29)
+        ..moveTo(23, 11)
+        ..lineTo(27, 16)
+        ..lineTo(31, 16),
+      line..strokeWidth = 4,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _HeaderWavePainter extends CustomPainter {
+  const _HeaderWavePainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final wave = Path()
+      ..moveTo(0, size.height * .84)
+      ..cubicTo(
+        size.width * .30,
+        size.height * 1.06,
+        size.width * .43,
+        size.height * .98,
+        size.width * .55,
+        size.height * .55,
+      )
+      ..cubicTo(
+        size.width * .73,
+        -size.height * .06,
+        size.width * .96,
+        -size.height * .30,
+        size.width,
+        size.height * .20,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      wave,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFFCEF5FF), Color(0xFFEAFBFF)],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class _ParcelPainter extends CustomPainter {
   const _ParcelPainter();
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    final scale = math.min(size.width / 160, size.height / 68);
-    canvas.translate((size.width - 160 * scale) / 2 - 40 * scale,
-        (size.height - 68 * scale) / 2);
+    final scale = math.min(size.width / 130, size.height / 80);
+    canvas.translate(
+      (size.width - 130 * scale) / 2 - 60 * scale,
+      (size.height - 68 * scale) / 2,
+    );
     canvas.scale(scale);
     final paint = Paint();
     canvas.drawOval(
@@ -519,14 +682,9 @@ class _ParcelPainter extends CustomPainter {
       final height = 12.0 + (i * 13 % 25);
       canvas.drawRect(
         Rect.fromLTWH(30.0 + i * 14, 50 - height, 9, height),
-        paint..color = const Color(0xFFD7F0FF),
+        paint..color = const Color(0xFFAAEBFA),
       );
     }
-    canvas.drawCircle(
-      const Offset(120, 32),
-      30,
-      paint..color = const Color(0xFFDDF5FF),
-    );
     void face(List<Offset> points, Color color) {
       final path = Path()..moveTo(points.first.dx, points.first.dy);
       for (final point in points.skip(1)) {
@@ -546,13 +704,13 @@ class _ParcelPainter extends CustomPainter {
       const Offset(122, 42),
       const Offset(122, 66),
       const Offset(88, 53),
-    ], const Color(0xFFFFAD35));
+    ], const Color(0xFFFFB900));
     face([
       const Offset(122, 42),
       const Offset(153, 28),
       const Offset(153, 53),
       const Offset(122, 66),
-    ], const Color(0xFFFFC54B));
+    ], const Color(0xFFFFC622));
     face([
       const Offset(99, 23),
       const Offset(131, 37),
@@ -577,7 +735,7 @@ class _ParcelPainter extends CustomPainter {
       ..cubicTo(137, 18, 133, 14, 135, 8)
       ..cubicTo(139, -4, 156, -2, 158, 9)
       ..cubicTo(160, 16, 151, 24, 145, 28);
-    canvas.drawPath(pin, paint..color = const Color(0xFFFF365A));
+    canvas.drawPath(pin, paint..color = const Color(0xFFFF0074));
     canvas.drawCircle(const Offset(146, 10), 4.5, paint..color = Colors.white);
     canvas.restore();
   }

@@ -48,3 +48,40 @@ test('partner location events are ten-second-limited and stop after delivery', a
   await publishRiderLocation(db, 'rider', 'test');
   assert.equal(events.length, 2);
 });
+
+test('GPS entering each stop queues one arrival before rider confirmation', async () => {
+  const oldPublic = process.env.DELIVERY_PUBLIC_URL;
+  process.env.DELIVERY_PUBLIC_URL = 'https://api.example';
+  try {
+    const events: any[] = [];
+    const captain: any = { latitude: 11.52, longitude: 77.44, locationAccuracy: 15, locationUpdatedAt: new Date() };
+    const order: any = { id: 'order', externalOrderId: 'UR-123', captainId: 'rider', environment: 'test',
+      status: 'accepted', activeCaptainKey: 'test:rider', version: 1, pickup: { latitude: 11.52, longitude: 77.44 },
+      dropoff: { latitude: 11.53, longitude: 77.45 }, captain: { name: 'Rider' }, trackingToken: 'token',
+      failureReason: null, events };
+    const db: any = {
+      $queryRaw: async () => [],
+      captainAccount: { findUnique: async () => captain },
+      deliveryOrder: { findFirst: async () => order, update: async () => ({ version: ++order.version }) },
+      deliveryEvent: {
+        findFirst: async () => events.filter(e => e.type === 'rider_location').at(-1),
+        create: async ({ data }: any) => { events.push({ ...data, createdAt: new Date() }); },
+      },
+    };
+    db.$transaction = (fn: any) => fn(db);
+    await publishRiderLocation(db, 'rider', 'test');
+    await publishRiderLocation(db, 'rider', 'test');
+    assert.deepEqual(events.filter(e => e.payload.arrivalStage).map(e => [e.payload.arrivalStage, e.payload.message]),
+      [['shop', 'Rider has reached the shop.']]);
+    order.status = 'picked_up';
+    captain.latitude = 11.53; captain.longitude = 77.45; captain.locationUpdatedAt = new Date();
+    await publishRiderLocation(db, 'rider', 'test');
+    await publishRiderLocation(db, 'rider', 'test');
+    assert.deepEqual(events.filter(e => e.payload.arrivalStage).map(e => [e.payload.arrivalStage, e.payload.message]), [
+      ['shop', 'Rider has reached the shop.'], ['customer', 'Rider has reached the customer location.'],
+    ]);
+  } finally {
+    if (oldPublic === undefined) delete process.env.DELIVERY_PUBLIC_URL;
+    else process.env.DELIVERY_PUBLIC_URL = oldPublic;
+  }
+});

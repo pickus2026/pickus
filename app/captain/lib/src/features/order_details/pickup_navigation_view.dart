@@ -45,6 +45,7 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
   String locationHint = 'Checking your GPS location...';
   bool openingNavigation = false;
   bool specialAccount = false;
+  bool arrivalLocationPublished = false;
 
   bool get gpsExempt => widget.testMode || specialAccount;
 
@@ -114,6 +115,20 @@ class _PickupNavigationViewState extends State<PickupNavigationView> {
             ? 'You are at the location. Confirm your arrival.'
             : 'Move within 200 m of the location with precise GPS.';
       });
+      if (canArrive && !widget.arrivalConfirmed && !gpsExempt &&
+          !arrivalLocationPublished && widget.orderId.isNotEmpty) {
+        try {
+          await CaptainApi.instance.request('PUT', '/captain/location', {
+            'latitude': position.latitude,
+            'longitude': position.longitude,
+            'accuracy': position.accuracy,
+            'capturedAt': position.timestamp.toUtc().toIso8601String(),
+          });
+          arrivalLocationPublished = true;
+        } catch (_) {
+          // Retry with the next fresh GPS position.
+        }
+      }
     } catch (_) {
       if (mounted) {
         setState(() {

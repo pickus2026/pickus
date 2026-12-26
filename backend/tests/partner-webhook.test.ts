@@ -1,7 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { deliverEvent } from '../src/delivery/webhooks.js';
+import { deliverEvent, webhookBody } from '../src/delivery/webhooks.js';
+
+test('shop and customer arrival messages appear in partner webhook bodies', () => {
+  for (const [internalStatus, status, arrivalStage, message] of [
+    ['at_pickup', 'rider_assigned', 'shop', 'Rider has reached the shop.'],
+    ['at_delivery', 'picked_up', 'customer', 'Rider has reached the customer location.'],
+  ]) {
+    const body = JSON.parse(webhookBody({
+      id: `event-${arrivalStage}`, version: 3, environment: 'test', type: 'status_updated',
+      createdAt: new Date('2026-12-26T10:00:00Z'),
+      payload: { bookingId: 'booking-1', externalOrderId: 'order-1', internalStatus, status, arrivalStage, message, photoId: null },
+    } as any));
+    assert.equal(body.type, 'status_updated');
+    assert.equal(body.data.status, status);
+    assert.equal(body.data.arrivalStage, arrivalStage);
+    assert.equal(body.data.message, message);
+    assert.equal(body.data.internalStatus, undefined);
+  }
+});
 
 test('partner webhook is signed and acknowledged once', async () => {
   const oldUrl = process.env.URPHARMACY_TEST_WEBHOOK_URL;

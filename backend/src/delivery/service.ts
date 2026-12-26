@@ -77,7 +77,9 @@ export async function book(db: PrismaClient, environment: Environment, raw: unkn
   }
 }
 async function addEvent(tx: Prisma.TransactionClient, o: Order, type: string, photoId?: string, pickupEtaMinutes?: number) {
-  const arrival = o.status === 'at_pickup'
+  const arrivalStage = o.status === 'at_pickup' ? 'shop' : o.status === 'at_delivery' ? 'customer' : null;
+  const arrivalAlreadySent = arrivalStage && o.events.some(e => (e.payload as Record<string, unknown>).arrivalStage === arrivalStage);
+  const arrival = arrivalAlreadySent ? {} : o.status === 'at_pickup'
     ? { arrivalStage: 'shop', message: 'Rider has reached the shop.' }
     : o.status === 'at_delivery'
       ? { arrivalStage: 'customer', message: 'Rider has reached the customer location.' }

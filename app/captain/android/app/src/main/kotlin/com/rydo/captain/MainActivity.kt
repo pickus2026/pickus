@@ -67,8 +67,14 @@ class MainActivity : FlutterActivity() {
                     "takeAcceptedOrder" -> {
                         val prefs = applicationContext.getSharedPreferences("rider_overlay", MODE_PRIVATE)
                         val id = prefs.getString("accepted_order", null)
-                        prefs.edit().remove("accepted_order").apply()
                         result.success(id)
+                    }
+                    "acknowledgeAcceptedOrder" -> {
+                        val prefs = applicationContext.getSharedPreferences("rider_overlay", MODE_PRIVATE)
+                        if (prefs.getString("accepted_order", null) == call.arguments as? String) {
+                            prefs.edit().remove("accepted_order").apply()
+                        }
+                        result.success(null)
                     }
                     "offer" -> {
                         RiderOnlineService.current?.offer(call.argument<String>("id"), call.argument<Int>("duration") ?: 0)
