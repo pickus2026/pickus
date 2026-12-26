@@ -354,27 +354,41 @@ class _PackageOrdersViewState extends State<PackageOrdersView> {
     description:
         "You're all set, Rider! New delivery requests will appear here.",
     child: widget.online
-        ? Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (animate) ...[
-                const SizedBox.square(
-                  dimension: 14,
-                  child: BikeLoader(color: _brand),
-                ),
-                const SizedBox(width: 8),
-              ],
-              const Flexible(
-                child: CaptainText(
-                  'Searching for nearby orders...',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _tealInk,
-                    fontWeight: FontWeight.w700,
+        ? ValueListenableBuilder<String?>(
+            valueListenable: CaptainApi.instance.locationStatus,
+            builder: (context, status, _) =>
+                status?.startsWith('Nearby orders:') != true &&
+                    status?.startsWith('Location active.') != true
+                ? CaptainText(
+                    status ?? 'Checking location for nearby orders…',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFFB42336),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (animate) ...[
+                        const SizedBox.square(
+                          dimension: 14,
+                          child: BikeLoader(color: _brand),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      const Flexible(
+                        child: CaptainText(
+                          'Searching for nearby orders...',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _tealInk,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            ],
           )
         : Column(
             children: [
@@ -615,7 +629,9 @@ class _OrderCard extends StatelessWidget {
     final pickup = _distance(
       locationError == null ? order['pickupRouteKm'] : null,
     );
-    final delivery = _distance(order['deliveryRouteKm']);
+    final delivery = _distance(order['deliveryRouteKm'] ?? order['deliveryKm']);
+    final estimatedDelivery =
+        order['deliveryRouteKm'] == null && delivery != null;
     final minutes = _positiveNumber(order['estimatedMinutes']);
     final details = expanded
         ? Padding(
@@ -655,7 +671,9 @@ class _OrderCard extends StatelessWidget {
                         Expanded(
                           child: _Metric(
                             icon: Icons.route_outlined,
-                            label: 'Estimated Delivery Distance',
+                            label: estimatedDelivery
+                                ? 'Approximate Delivery Distance'
+                                : 'Estimated Delivery Distance',
                             value: delivery == null
                                 ? 'Distance unavailable'
                                 : '{distance} km',

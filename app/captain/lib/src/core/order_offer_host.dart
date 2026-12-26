@@ -37,6 +37,18 @@ class _OrderOfferHostState extends State<OrderOfferHost>
         session: api.token, apiUrl: CaptainApi.baseUrl));
   }
 
+  Future<void> _openNativeAcceptedOrder() async {
+    try {
+      final id = await _overlay.invokeMethod<String>('takeAcceptedOrder');
+      if (id == null || !mounted || api.token == null) return;
+      final order = await api.request('GET', '/orders/$id');
+      if (!mounted || order is! Map || order['captainId'] == null ||
+          !['accepted', 'at_pickup', 'at_delivery'].contains(order['status'])) return;
+      api.currentOrderId = id;
+      widget.navigatorKey.currentState?.pushNamed('/order_details');
+    } catch (_) { /* The regular order refresh remains available. */ }
+  }
+
   Future<void> _notifyOverlay(Map<String, dynamic>? next) async {
     final id = next?['id'] as String?;
     final expiry = DateTime.tryParse('${next?['expiresAt']}');
@@ -56,6 +68,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
     WidgetsBinding.instance.addObserver(this);
     api.availabilityChanges.addListener(_syncPresence);
     _syncPresence();
+    unawaited(_openNativeAcceptedOrder());
     unawaited(poll(refreshLocation: true));
     timer = Timer.periodic(const Duration(seconds: 2), (_) => poll());
   }
@@ -65,6 +78,7 @@ class _OrderOfferHostState extends State<OrderOfferHost>
     foreground = state == AppLifecycleState.resumed;
     if (foreground) {
       _syncPresence();
+      unawaited(_openNativeAcceptedOrder());
       unawaited(poll(refreshLocation: true));
     } else {
       silence();

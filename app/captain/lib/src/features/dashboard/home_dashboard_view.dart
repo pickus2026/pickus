@@ -54,10 +54,12 @@ class HomeDashboardView extends StatefulWidget {
     this.unreadNotifications = 0,
     this.bottomClearance,
     this.changingAvailability = false,
+    this.loading = false,
   });
 
   final bool online, demo;
   final bool changingAvailability;
+  final bool loading;
   final ValueChanged<bool> onAvailability;
   final ValueChanged<String> navigate;
   final Future<void> Function() refresh;
@@ -95,132 +97,144 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
     backgroundColor: widget.online
         ? const Color(0xFFEAF7FD)
         : const Color(0xFFFDECEF),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image(
-              color: widget.online ? null : const Color(0xFFE96678),
-              colorBlendMode: widget.online ? null : BlendMode.hue,
-              image: const AssetImage(
-                'assets/images/greetings/sky_blue_delivery_roadscape.png',
-              ),
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-              excludeFromSemantics: true,
+    body: widget.loading
+        ? Center(
+            child: Semantics(
+              label: 'Loading home',
+              child: const CircularProgressIndicator(),
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: widget.online
-                      ? const [
-                          Color(0x00F8FCFE),
-                          Color(0xFFF8FCFE),
-                          Color(0xFFF8FCFE),
-                          Color(0xDDF0FAFE),
-                        ]
-                      : const [
-                          Color(0x00FFF5F6),
-                          Color(0xFFFFF5F6),
-                          Color(0xFFFFF5F6),
-                          Color(0xDDFCE8EC),
-                        ],
-                  stops: [0, .35, .69, 1],
-                ),
-              ),
-            ),
-            BikeRefreshIndicator(
-              onRefresh: widget.refresh,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.only(
-                  bottom:
-                      widget.bottomClearance ??
-                      MediaQuery.paddingOf(context).bottom,
-                ),
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _header(context),
-                        if (widget.summary?['environment'] == 'test')
-                          const Card(
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text(
-                                'Test mode: demo orders only. Go online to receive test delivery requests. Admin approval is required for live deliveries.',
-                              ),
-                            ),
-                          ),
-                        if (!widget.demo &&
-                            widget.summary?['environment'] != 'test' &&
-                            widget.profile?['kyc'] is Map &&
-                            widget.profile!['kyc']['status'] != 'approved')
-                          Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Text(
-                                widget.profile!['kyc']['status'] == 'rejected'
-                                    ? 'Registration rejected. ${widget.profile!['kyc']['reason'] ?? 'Contact support for help.'}'
-                                    : 'Your registration is awaiting admin approval. You can go online and accept orders once approved. Pull down to refresh your status.',
-                              ),
-                            ),
-                          ),
-                        _summary(),
-                        if (!widget.demo && widget.online)
-                          ValueListenableBuilder<String?>(
-                            valueListenable: CaptainApi.instance.locationStatus,
-                            builder: (context, status, _) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Text(
-                                status ??
-                                    'Checking location for nearby orders…',
-                                style: TextStyle(
-                                  color:
-                                      CaptainApi
-                                              .instance
-                                              .currentPosition
-                                              .value ==
-                                          null
-                                      ? _offlineRed
-                                      : _accentInk,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (!widget.demo) const CurrentLocationCard(),
-                        const SizedBox(height: 16),
-                        _earnings(),
-                        const SizedBox(height: 16),
-                        _AvailabilitySlider(
-                          online: widget.online,
-                          busy: widget.changingAvailability,
-                          onChanged: widget.onAvailability,
-                        ),
-                        const SizedBox(height: 16),
-                        if (widget.offer != null) ...[
-                          widget.offer!,
-                          const SizedBox(height: 16),
-                        ],
-                        _activeOrder(),
-                      ],
+          )
+        : Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image(
+                    color: widget.online ? null : const Color(0xFFE96678),
+                    colorBlendMode: widget.online ? null : BlendMode.hue,
+                    image: const AssetImage(
+                      'assets/images/greetings/sky_blue_delivery_roadscape.png',
+                    ),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    excludeFromSemantics: true,
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: widget.online
+                            ? const [
+                                Color(0x00F8FCFE),
+                                Color(0xFFF8FCFE),
+                                Color(0xFFF8FCFE),
+                                Color(0xDDF0FAFE),
+                              ]
+                            : const [
+                                Color(0x00FFF5F6),
+                                Color(0xFFFFF5F6),
+                                Color(0xFFFFF5F6),
+                                Color(0xDDFCE8EC),
+                              ],
+                        stops: [0, .35, .69, 1],
+                      ),
                     ),
                   ),
-                ),
+                  BikeRefreshIndicator(
+                    onRefresh: widget.refresh,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.only(
+                        bottom:
+                            widget.bottomClearance ??
+                            MediaQuery.paddingOf(context).bottom,
+                      ),
+                      child: SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _header(context),
+                              if (widget.summary?['environment'] == 'test')
+                                const Card(
+                                  child: Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Text(
+                                      'Test mode: demo orders only. Go online to receive test delivery requests. Admin approval is required for live deliveries.',
+                                    ),
+                                  ),
+                                ),
+                              if (!widget.demo &&
+                                  widget.summary?['environment'] != 'test' &&
+                                  widget.profile?['kyc'] is Map &&
+                                  widget.profile!['kyc']['status'] !=
+                                      'approved')
+                                Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      widget.profile!['kyc']['status'] ==
+                                              'rejected'
+                                          ? 'Registration rejected. ${widget.profile!['kyc']['reason'] ?? 'Contact support for help.'}'
+                                          : 'Your registration is awaiting admin approval. You can go online and accept orders once approved. Pull down to refresh your status.',
+                                    ),
+                                  ),
+                                ),
+                              _summary(),
+                              if (!widget.demo && widget.online)
+                                ValueListenableBuilder<String?>(
+                                  valueListenable:
+                                      CaptainApi.instance.locationStatus,
+                                  builder: (context, status, _) => Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                    ),
+                                    child: Text(
+                                      status ??
+                                          'Checking location for nearby orders…',
+                                      style: TextStyle(
+                                        color:
+                                            CaptainApi
+                                                    .instance
+                                                    .currentPosition
+                                                    .value ==
+                                                null
+                                            ? _offlineRed
+                                            : _accentInk,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (!widget.demo) const CurrentLocationCard(),
+                              const SizedBox(height: 16),
+                              _earnings(),
+                              const SizedBox(height: 16),
+                              _AvailabilitySlider(
+                                online: widget.online,
+                                busy: widget.changingAvailability,
+                                onChanged: widget.onAvailability,
+                              ),
+                              const SizedBox(height: 16),
+                              if (widget.offer != null) ...[
+                                widget.offer!,
+                                const SizedBox(height: 16),
+                              ],
+                              _activeOrder(),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    ),
+          ),
   );
 
   Widget _header(BuildContext context) => LayoutBuilder(
@@ -549,7 +563,22 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                   ),
                   const SizedBox(height: 5),
                   if (widget.online)
-                    const _SearchingOrders()
+                    ValueListenableBuilder<String?>(
+                      valueListenable: CaptainApi.instance.locationStatus,
+                      builder: (context, status, _) =>
+                          widget.demo ||
+                              (status?.startsWith('Nearby orders:') == true ||
+                                  status?.startsWith('Location active.') ==
+                                      true)
+                          ? const _SearchingOrders()
+                          : CaptainText(
+                              status ?? 'Checking location for nearby orders…',
+                              style: const TextStyle(
+                                color: _offlineRed,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                    )
                   else
                     const CaptainText(
                       'No active delivery. Go online to receive orders.',

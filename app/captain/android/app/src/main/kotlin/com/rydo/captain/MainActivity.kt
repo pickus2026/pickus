@@ -64,6 +64,12 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "status" -> result.success(riderOverlay.enabled() && riderOverlay.allowed())
+                    "takeAcceptedOrder" -> {
+                        val prefs = applicationContext.getSharedPreferences("rider_overlay", MODE_PRIVATE)
+                        val id = prefs.getString("accepted_order", null)
+                        prefs.edit().remove("accepted_order").apply()
+                        result.success(id)
+                    }
                     "offer" -> {
                         RiderOnlineService.current?.offer(call.argument<String>("id"), call.argument<Int>("duration") ?: 0)
                         result.success(null)

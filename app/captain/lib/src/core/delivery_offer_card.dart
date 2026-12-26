@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'offer_time.dart';
 
 /// The offer presentation is separate from polling and order mutations.
 class DeliveryOfferCard extends StatefulWidget {
@@ -48,11 +49,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
   }
 
   int get _seconds =>
-      (DateTime.tryParse(
-                '${widget.order['expiresAt']}',
-              )?.difference(DateTime.now()).inSeconds ??
-              0)
-          .clamp(0, 86400);
+      offerSecondsRemaining(widget.order['expiresAt'], DateTime.now());
   void _accept() {
     if (!widget.accepting && _seconds > 0) widget.onAccept();
   }
@@ -101,12 +98,14 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
       final parsed = value is num ? value : num.tryParse('$value');
       return parsed != null && parsed.isFinite && parsed >= 0 ? parsed : null;
     }
+
     final roadKm = distance(widget.order['deliveryRouteKm']);
     final km = roadKm ?? distance(widget.order['deliveryKm']);
-    final estimated = roadKm == null && widget.order['deliveryDistanceSource'] != 'road_route';
+    final estimated =
+        roadKm == null &&
+        widget.order['deliveryDistanceSource'] != 'road_route';
     final seconds = _seconds;
-    final countdown =
-        '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final countdown = offerCountdown(seconds);
     return Material(
       color: Colors.transparent,
       child: DefaultTextStyle(
@@ -277,22 +276,32 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                       color: Color(0xFF119EFF),
                       size: 26,
                     ),
-                    Expanded(child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text('Delivery distance',
-                            style: TextStyle(fontSize: 10, color: Color(0xFF59617A))),
-                        FittedBox(fit: BoxFit.scaleDown, child: Text(
-                          km == null
-                              ? 'Distance unavailable'
-                              : '${estimated ? 'Approx. ' : ''}${km.toStringAsFixed(km < 1 ? 3 : 1)} km',
-                          style: TextStyle(
-                            fontSize: km == null || estimated ? 12 : 18,
-                            fontWeight: FontWeight.w800,
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text(
+                            'Delivery distance',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Color(0xFF59617A),
+                            ),
                           ),
-                        )),
-                      ],
-                    )),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              km == null
+                                  ? 'Distance unavailable'
+                                  : '${estimated ? 'Approx. ' : ''}${km.toStringAsFixed(km < 1 ? 3 : 1)} km',
+                              style: TextStyle(
+                                fontSize: km == null || estimated ? 12 : 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     Container(
                       width: 1,
                       height: 24,

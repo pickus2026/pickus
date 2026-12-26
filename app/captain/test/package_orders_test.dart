@@ -26,6 +26,56 @@ Map<String, dynamic> _offer(String id, String shop) => {
 };
 
 void main() {
+  testWidgets('sandbox list shows its quoted approximate delivery distance', (
+    tester,
+  ) async {
+    final order = _offer('sandbox-1', 'Test Pharmacy')
+      ..remove('deliveryRouteKm')
+      ..['deliveryKm'] = 2.12;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PackageOrdersView(
+          orders: [order],
+          online: true,
+          loading: false,
+          error: null,
+          pendingOrderId: null,
+          changingAvailability: false,
+          onRefresh: () async {},
+          onGoOnline: () {},
+          onPick: (_) {},
+          navigate: (_) {},
+        ),
+      ),
+    );
+    await tester.tap(find.text('Test Pharmacy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Approximate Delivery Distance'), findsOneWidget);
+    expect(find.text('2.1 km'), findsOneWidget);
+  });
+  testWidgets('orders pause when precise GPS is unavailable', (tester) async {
+    CaptainApi.instance.locationStatus.value =
+        'Orders paused: precise GPS is unavailable.';
+    addTearDown(() => CaptainApi.instance.locationStatus.value = null);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PackageOrdersView(
+          orders: const [],
+          online: true,
+          loading: false,
+          error: null,
+          pendingOrderId: null,
+          changingAvailability: false,
+          onRefresh: () async {},
+          onGoOnline: () {},
+          onPick: (_) {},
+          navigate: (_) {},
+        ),
+      ),
+    );
+    expect(find.textContaining('Orders paused: precise GPS'), findsOneWidget);
+    expect(find.text('Searching for nearby orders...'), findsNothing);
+  });
   testWidgets('tabs, offline state, loading, and errors', (tester) async {
     var wentOnline = false;
     Future<void> render({
@@ -66,8 +116,11 @@ void main() {
     expect(find.text('Pick Order'), findsNothing);
     await tester.tap(find.text('Packages'));
     await tester.pumpAndSettle();
+    CaptainApi.instance.locationStatus.value =
+        'Nearby orders: within 5.0 km of pickup.';
     await render(online: true);
     expect(find.text('Searching for nearby orders...'), findsOneWidget);
+    CaptainApi.instance.locationStatus.value = null;
 
     for (final (error, title) in [
       (
@@ -191,6 +244,12 @@ void main() {
 
   testWidgets('existing API polling and acceptance flow', (tester) async {
     const locationChannel = MethodChannel('flutter.baseflow.com/geolocator');
+    const batteryChannel = MethodChannel('com.rydo.captain/battery');
+    const overlayChannel = MethodChannel('com.rydo.captain/overlay');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(batteryChannel, (_) async => 50);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(overlayChannel, (_) async => true);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(locationChannel, (call) async {
           if (call.method == 'isLocationServiceEnabled') return true;
@@ -215,6 +274,10 @@ void main() {
     addTearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(locationChannel, null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(batteryChannel, null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(overlayChannel, null);
       api.token = null;
       api.currentOrderId = null;
     });

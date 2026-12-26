@@ -14,17 +14,30 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.LinearLayout
+import android.widget.Button
+import android.view.View
 import kotlin.math.abs
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.os.Handler
 import android.os.Looper
+import android.media.AudioManager
+import android.os.Vibrator
+import android.os.VibrationEffect
 
 /** Online rider shortcut, owned by the foreground service across app screens. */
 class RiderOverlay(private val context: Context) {
     private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var bubble: FrameLayout? = null
     private var logo: ImageView? = null
+    private var details: LinearLayout? = null
+    private var distanceText: TextView? = null
+    private var earningsText: TextView? = null
+    private var acceptButton: Button? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var expansion: ValueAnimator? = null
+    private var acceptAction: ((String) -> Unit)? = null
     private var blinking: ObjectAnimator? = null
     private val tone = OrderSound(context)
     private var offerId: String? = null
@@ -32,30 +45,93 @@ class RiderOverlay(private val context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private val expire = Runnable { clearAlert() }
 
-    fun alert(id: String?, duration: Int, sound: Boolean = true) {
+    fun alert(id: String?, duration: Int, distanceKm: Double?, earnings: Double?, sound: Boolean = true,
+              onAccept: ((String) -> Unit)? = null) {
         if (id == null || duration <= 0 || sessionExpired) { clearAlert(); return }
         show()
         if (!sound) tone.stop()
-        if (!enabled() || !allowed() || bubble == null || offerId == id) return
+        if (!enabled() || !allowed() || bubble == null) return
+        if (offerId == id) return
         clearAlert()
         offerId = id
+        acceptAction = onAccept
+        distanceText?.text = distanceKm?.let { String.format(java.util.Locale.US, "%.1f km", it) } ?: "— km"
+        earningsText?.text = earnings?.let { String.format(java.util.Locale.US, "₹%.2f", it) } ?: "₹—"
+        acceptButton?.isEnabled = true
+        acceptButton?.text = "Accept"
+        acceptButton?.setOnClickListener { offerId?.let { acceptAction?.invoke(it) } }
+        details?.visibility = View.VISIBLE
+        resize(expandedWidth())
         logo?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.TRANSPARENT)
             setStroke((3 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.rgb(37, 99, 235))
         }
         blinking = ObjectAnimator.ofFloat(logo, "alpha", 1f, .25f, 1f).apply {
-            this.duration = 650
+            this.duration = 1200
             repeatCount = ValueAnimator.INFINITE
             start()
         }
         try {
-            if (sound) tone.start(duration.coerceAtMost(1800000), true)
+            if (sound) {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) tone.start(duration.coerceAtMost(1800000), true)
+                if (audio.ringerMode != AudioManager.RINGER_MODE_SILENT) {
+                    val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                    if (vibrator.hasVibrator()) {
+                        if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(180, VibrationEffect.DEFAULT_AMPLITUDE))
+                        else { @Suppress("DEPRECATION") vibrator.vibrate(180) }
+                    }
+                }
+            }
         } catch (_: RuntimeException) { }
         handler.postDelayed(expire, duration.coerceAtMost(1800000).toLong())
     }
 
     fun silence() { tone.stop() }
+
+    fun accepting() { tone.stop(); blinking?.cancel(); acceptButton?.isEnabled = false; acceptButton?.text = "…" }
+    fun accepted() {
+        acceptButton?.text = "✓"
+        tone.stop()
+        (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel()
+        handler.postDelayed({ clearAlert(); openApp() }, 650)
+    }
+    fun acceptFailed(message: String) {
+        acceptButton?.text = "Open Rider"
+        acceptButton?.isEnabled = true
+        acceptButton?.setOnClickListener { openApp() }
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openApp() {
+        context.startActivity(Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        })
+    }
+
+    private fun expandedWidth(): Int {
+        val density = context.resources.displayMetrics.density
+        return (340 * density).toInt().coerceAtMost(context.resources.displayMetrics.widthPixels - (16 * density).toInt())
+    }
+
+    private fun resize(target: Int) {
+        val p = params ?: return
+        val v = bubble ?: return
+        expansion?.cancel()
+        val width = context.resources.displayMetrics.widthPixels
+        val start = p.width
+        val endX = p.x.coerceIn(0, (width - target).coerceAtLeast(0))
+        expansion = ValueAnimator.ofInt(start, target).apply {
+            duration = 300
+            addUpdateListener {
+                p.width = it.animatedValue as Int
+                p.x = endX
+                try { windows.updateViewLayout(v, p) } catch (_: RuntimeException) { }
+            }
+            start()
+        }
+    }
 
     private fun clearAlert() {
         handler.removeCallbacks(expire)
@@ -64,6 +140,9 @@ class RiderOverlay(private val context: Context) {
         applyIdleBorder()
         tone.stop()
         offerId = null
+        acceptAction = null
+        details?.visibility = View.GONE
+        resize((56 * context.resources.displayMetrics.density).toInt())
     }
     private val preferences = context.getSharedPreferences("rider_overlay", Context.MODE_PRIVATE)
 
@@ -92,17 +171,17 @@ class RiderOverlay(private val context: Context) {
     }
 
     fun show() {
-        if (!enabled() || !allowed() || bubble != null) return
+        if (!enabled() || !allowed() || bubble != null || RiderOnlineService.appVisible) { if (RiderOnlineService.appVisible) hide(); return }
         val density = context.resources.displayMetrics.density
-        val size = (80 * density).toInt()
+        val size = (56 * density).toInt()
         @Suppress("DEPRECATION")
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else WindowManager.LayoutParams.TYPE_PHONE
         val params = WindowManager.LayoutParams(size, size, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = 16
-            y = context.resources.displayMetrics.heightPixels / 3
+            x = preferences.getInt("x", 16).coerceIn(0, (context.resources.displayMetrics.widthPixels - size).coerceAtLeast(0))
+            y = preferences.getInt("y", context.resources.displayMetrics.heightPixels / 3).coerceIn(0, (context.resources.displayMetrics.heightPixels - size).coerceAtLeast(0))
         }
         val view = FrameLayout(context)
         val image = ImageView(context).apply {
@@ -110,15 +189,26 @@ class RiderOverlay(private val context: Context) {
             val inset = (4 * context.resources.displayMetrics.density).toInt()
             setPadding(inset, inset, inset, inset)
             contentDescription = "Open Pickus Rider. Long press to hide floating logo."
-            setOnClickListener {
-                tone.stop()
-                context.startActivity(Intent(context, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                })
-            }
+            setOnClickListener { tone.stop(); openApp() }
             setOnLongClickListener { setEnabled(false); true }
         }
-        view.addView(image, FrameLayout.LayoutParams((60 * density).toInt(), (60 * density).toInt(), Gravity.BOTTOM or Gravity.LEFT))
+        view.addView(image, FrameLayout.LayoutParams(size, size, Gravity.LEFT or Gravity.CENTER_VERTICAL))
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
+        val distance = TextView(context).apply { textSize = 14f; setTextColor(Color.DKGRAY) }
+        val earnings = TextView(context).apply { textSize = 15f; setTextColor(Color.rgb(22, 163, 74)); setTypeface(null, 1) }
+        val accept = Button(context).apply {
+            text = "Accept"; textSize = 12f; isAllCaps = false
+            setOnClickListener { offerId?.let { acceptAction?.invoke(it) } }
+        }
+        row.addView(distance, LinearLayout.LayoutParams(0, size, 1f))
+        row.addView(earnings, LinearLayout.LayoutParams(0, size, 1f))
+        row.addView(accept, LinearLayout.LayoutParams((90 * density).toInt(), size))
+        view.addView(row, FrameLayout.LayoutParams(-1, size).apply { leftMargin = size })
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE; cornerRadius = size / 2f
+            setColor(Color.WHITE); setStroke((2 * density).toInt(), Color.rgb(0, 188, 212))
+        }
+        view.elevation = 8 * density
         val close = TextView(context).apply {
             text = "×"
             textSize = 22f
@@ -128,7 +218,7 @@ class RiderOverlay(private val context: Context) {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(31, 41, 55)) }
             setOnClickListener { setEnabled(false) }
         }
-        view.addView(close, FrameLayout.LayoutParams((32 * density).toInt(), (32 * density).toInt(), Gravity.TOP or Gravity.RIGHT))
+        // Long press on the logo disables floating orders in settings.
         var downX = 0f
         var downY = 0f
         var startX = 0
@@ -146,17 +236,24 @@ class RiderOverlay(private val context: Context) {
                     if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) dragged = true
                     if (dragged && bubble != null) {
                         image.cancelLongPress()
-                        params.x = (startX + event.rawX - downX).toInt().coerceIn(0, (context.resources.displayMetrics.widthPixels - size).coerceAtLeast(0))
+                        params.x = (startX + event.rawX - downX).toInt().coerceIn(0, (context.resources.displayMetrics.widthPixels - params.width).coerceAtLeast(0))
                         params.y = (startY + event.rawY - downY).toInt().coerceIn(0, (context.resources.displayMetrics.heightPixels - size).coerceAtLeast(0))
                         try { windows.updateViewLayout(view, params) } catch (_: RuntimeException) { hide() }
                     }
                     dragged
                 }
-                MotionEvent.ACTION_UP -> dragged
+                MotionEvent.ACTION_UP -> {
+                    if (dragged) {
+                        params.x = if (params.x + params.width / 2 < context.resources.displayMetrics.widthPixels / 2) 0 else context.resources.displayMetrics.widthPixels - params.width
+                        preferences.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                        try { windows.updateViewLayout(view, params) } catch (_: RuntimeException) { }
+                    }
+                    dragged
+                }
                 else -> false
             }
         }
-        try { windows.addView(view, params); bubble = view; logo = image } catch (_: RuntimeException) { bubble = null; logo = null }
+        try { windows.addView(view, params); bubble = view; logo = image; this.params = params; details = row; distanceText = distance; earningsText = earnings; acceptButton = accept } catch (_: RuntimeException) { bubble = null; logo = null }
         applyIdleBorder()
     }
 
@@ -165,6 +262,9 @@ class RiderOverlay(private val context: Context) {
         val view = bubble ?: return
         bubble = null
         logo = null
+        params = null
+        details = null
+        expansion?.cancel()
         try { windows.removeView(view) } catch (_: RuntimeException) { }
     }
 }

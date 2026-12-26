@@ -17,6 +17,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.media.AudioManager
+import android.os.Vibrator
+import android.os.VibrationEffect
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -36,7 +39,9 @@ class RiderOnlineService : Service(), LocationListener {
             private set
         @Volatile var appVisible = true
         private const val CHANNEL = "pickus_online"
+        private const val ORDER_CHANNEL = "pickus_floating_orders"
         private const val NOTICE = 4101
+        private const val ORDER_NOTICE = 4102
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -50,6 +55,7 @@ class RiderOnlineService : Service(), LocationListener {
     private var lastUploadedAt = 0L
     private val dismissed = ConcurrentHashMap.newKeySet<String>()
     private var activeOffer: String? = null
+    private var acceptingOffer: String? = null
     var sessionExpired = false
         private set
 
@@ -63,6 +69,9 @@ class RiderOnlineService : Service(), LocationListener {
         if (Build.VERSION.SDK_INT >= 26) {
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
                 NotificationChannel(CHANNEL, "Rider online status", NotificationManager.IMPORTANCE_LOW)
+            )
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
+                NotificationChannel(ORDER_CHANNEL, "New delivery orders", NotificationManager.IMPORTANCE_HIGH)
             )
         }
         worker.scheduleWithFixedDelay({ poll() }, 1, 3, TimeUnit.SECONDS)
@@ -144,14 +153,31 @@ class RiderOnlineService : Service(), LocationListener {
     fun setOverlayEnabled(enabled: Boolean) { overlay.setEnabled(enabled) }
     fun foreground(visible: Boolean) {
         appVisible = visible
-        if (visible) overlay.silence() else clearOffer()
+        if (visible) clearOffer()
         overlay.show()
     }
-    fun offer(id: String?, duration: Int) {
+    fun offer(id: String?, duration: Int, distanceKm: Double? = null, earnings: Double? = null) {
         if (sessionExpired) return
         if (id != null && dismissed.contains(id)) { clearOffer(); return }
+        if (acceptingOffer != null) return
         activeOffer = id
-        overlay.alert(id, duration, sound = !appVisible)
+        overlay.alert(id, duration, distanceKm, earnings, sound = !appVisible) { acceptOffer(it) }
+        if (id != null && !appVisible && (!overlay.enabled() || !overlay.allowed())) {
+            val open = PendingIntent.getActivity(this, 1,
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, ORDER_CHANNEL)
+                else @Suppress("DEPRECATION") Notification.Builder(this)
+            val notification = builder.setSmallIcon(R.drawable.ic_stat_pickus)
+                .setContentTitle("New Pickus order")
+                .setContentText("Tap to review and accept before it expires.")
+                .setContentIntent(open).setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_CALL).build()
+            if (Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(ORDER_NOTICE, notification)
+            }
+        }
     }
     fun dismiss(id: String) {
         dismissed.add(id)
@@ -159,7 +185,56 @@ class RiderOnlineService : Service(), LocationListener {
     }
     private fun clearOffer() {
         activeOffer = null
-        overlay.alert(null, 0)
+        overlay.alert(null, 0, null, null)
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(ORDER_NOTICE)
+    }
+
+    private fun acceptOffer(id: String) {
+        if (id != activeOffer || acceptingOffer != null || session.isBlank()) return
+        acceptingOffer = id
+        overlay.accepting()
+        val token = session
+        val base = apiUrl
+        val expectedGeneration = generation
+        worker.execute {
+            try {
+                val connection = URL("$base/api/v1/orders/${java.net.URLEncoder.encode(id, "UTF-8")}/actions/accepted")
+                    .openConnection() as HttpURLConnection
+                val code = try {
+                    connection.requestMethod = "POST"
+                    connection.connectTimeout = 8000
+                    connection.readTimeout = 8000
+                    connection.doOutput = true
+                    connection.setRequestProperty("Authorization", "Bearer $token")
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.outputStream.use { it.write("{}".toByteArray()) }
+                    connection.responseCode
+                } finally { connection.disconnect() }
+                main.post {
+                    if (generation != expectedGeneration || acceptingOffer != id) return@post
+                    acceptingOffer = null
+                    if (code in 200..299) {
+                        dismissed.add(id)
+                        getSharedPreferences("rider_overlay", MODE_PRIVATE).edit()
+                            .putString("accepted_order", id).apply()
+                        overlay.accepted()
+                        activeOffer = null
+                        updateNotice("Order accepted. Tap to open delivery.")
+                    } else {
+                        if (code == 404 || code == 409) { dismissed.add(id); clearOffer() }
+                        else overlay.acceptFailed("Could not accept. Open Rider to retry.")
+                    }
+                }
+            } catch (_: Exception) {
+                main.post { if (generation == expectedGeneration && acceptingOffer == id) {
+                    acceptingOffer = null
+                    // An uncertain POST result must be verified in the app before retrying.
+                    dismissed.add(id)
+                    clearOffer()
+                    updateNotice("Check Rider for the order acceptance result.")
+                } }
+            }
+        }
     }
 
     fun expireSession() {
@@ -233,6 +308,8 @@ class RiderOnlineService : Service(), LocationListener {
             val orders = JSONArray(request(base, token, "/orders?status=requested"))
             var id: String? = null
             var remaining = 0
+            var distanceKm: Double? = null
+            var earnings: Double? = null
             for (i in 0 until orders.length()) {
                 val order = orders.getJSONObject(i)
                 val candidate = order.optString("id")
@@ -240,12 +317,14 @@ class RiderOnlineService : Service(), LocationListener {
                 if (candidate.isNotEmpty() && !dismissed.contains(candidate) && duration > 0) {
                     id = candidate
                     remaining = duration.coerceAtMost(1800000).toInt()
+                    distanceKm = order.optDouble("deliveryKm").takeIf { it.isFinite() && it >= 0 }
+                    earnings = order.optDouble("fee").takeIf { it.isFinite() && it >= 0 }
                     break
                 }
             }
             main.post {
                 if (generation == expectedGeneration && !appVisible && session == token) {
-                    offer(id, remaining)
+                    offer(id, remaining, distanceKm, earnings)
                     updateNotice(if (id == null) "You're online. Listening for nearby orders." else "New order available. Tap to open Rider.")
                 }
             }

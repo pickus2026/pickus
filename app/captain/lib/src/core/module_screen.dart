@@ -1,4 +1,6 @@
 import 'accept_order_slider.dart';
+import 'offer_time.dart';
+import 'proof_binding.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'field_validation.dart';
@@ -38,6 +40,24 @@ class ModuleScreen extends StatefulWidget {
 
 class _ModuleScreenState extends State<ModuleScreen> {
   Uint8List? proofPhoto;
+  String? proofOrderId;
+  String? proofAction;
+  String? get expectedProofAction =>
+      ['pickup_verification', 'package_handover'].contains(widget.id)
+      ? 'picked_up'
+      : widget.id == 'delivery_verification'
+      ? 'delivered'
+      : null;
+  Uint8List? get currentProofPhoto =>
+      !api.enabled ||
+          proofMatches(
+            capturedOrderId: proofOrderId,
+            currentOrderId: activeOrder?['id'] as String? ?? api.currentOrderId,
+            capturedAction: proofAction,
+            requestedAction: expectedProofAction,
+          )
+      ? proofPhoto
+      : null;
   bool capturingPhoto = false;
   bool submittingProof = false;
   String? proofError;
@@ -51,7 +71,14 @@ class _ModuleScreenState extends State<ModuleScreen> {
         if (mounted) message('Photo too large. Please retake it.');
         return;
       }
-      if (mounted) setState(() => proofPhoto = bytes);
+      if (mounted) {
+        setState(() {
+          proofPhoto = bytes;
+          proofOrderId = activeOrder?['id'] as String? ?? api.currentOrderId;
+          proofAction = expectedProofAction;
+          proofError = null;
+        });
+      }
     } on PlatformException catch (error) {
       if (mounted) {
         if (isMediaPermissionError(error)) {
@@ -73,7 +100,24 @@ class _ModuleScreenState extends State<ModuleScreen> {
     Map<String, dynamic> data,
   ) async {
     if (submittingProof) return;
-    if (proofPhoto == null || capturingPhoto) {
+    final currentProofOrderId =
+        activeOrder?['id'] as String? ?? api.currentOrderId;
+    if (proofPhoto == null ||
+        capturingPhoto ||
+        (api.enabled &&
+            !proofMatches(
+              capturedOrderId: proofOrderId,
+              currentOrderId: currentProofOrderId,
+              capturedAction: proofAction,
+              requestedAction: action,
+            ))) {
+      if (proofOrderId != currentProofOrderId || proofAction != action) {
+        setState(() {
+          proofPhoto = null;
+          proofOrderId = null;
+          proofAction = null;
+        });
+      }
       setState(() => proofError = 'Take a package photo before confirming.');
       message('Take a product photo before confirming.');
       return;
@@ -98,7 +142,11 @@ class _ModuleScreenState extends State<ModuleScreen> {
           rethrow;
         }
         if (!mounted) return;
-        setState(() => proofPhoto = null);
+        setState(() {
+          proofPhoto = null;
+          proofOrderId = null;
+          proofAction = null;
+        });
         go(next);
       });
     } finally {
@@ -109,18 +157,18 @@ class _ModuleScreenState extends State<ModuleScreen> {
   Widget photoCapture() => _card(
     Column(
       children: [
-        if (proofPhoto == null) ...[
+        if (currentProofPhoto == null) ...[
           const Icon(Icons.add_a_photo_outlined, size: 56, color: captainBlue),
           const SizedBox(height: 12),
           const CaptainText('A clear package photo is required to continue.'),
           const SizedBox(height: 16),
         ],
-        if (proofPhoto != null)
-          Image.memory(proofPhoto!, height: 180, fit: BoxFit.contain),
+        if (currentProofPhoto != null)
+          Image.memory(currentProofPhoto!, height: 180, fit: BoxFit.contain),
         _outline(
           capturingPhoto
               ? 'Opening camera...'
-              : proofPhoto == null
+              : currentProofPhoto == null
               ? 'Take package photo'
               : 'Retake package photo',
           captureProofPhoto,
@@ -137,6 +185,7 @@ class _ModuleScreenState extends State<ModuleScreen> {
   final city = TextEditingController();
   final api = CaptainApi.instance;
   Map<String, dynamic>? dashboardData;
+  bool dashboardLoadFailed = false;
   Map<String, dynamic>? dashboardProfile;
   Map<String, dynamic>? availableOrder;
   Map<String, dynamic>? activeOrder;
@@ -238,12 +287,17 @@ class _ModuleScreenState extends State<ModuleScreen> {
     ].contains(widget.id)) {
       if (api.enabled) {
         runApi(() async {
-          final order = await api.loadCurrentOrder();
-          if (mounted) {
-            setState(() {
-              activeOrder = order;
-              orderLoaded = true;
-            });
+          try {
+            final order = await api.loadCurrentOrder();
+            if (mounted) {
+              setState(() {
+                activeOrder = order;
+                orderLoaded = true;
+              });
+            }
+          } catch (_) {
+            if (mounted) setState(() => orderLoaded = true);
+            rethrow;
           }
         });
       } else {
@@ -353,37 +407,43 @@ class _ModuleScreenState extends State<ModuleScreen> {
   Future<void> refreshDashboard() async {
     if (!api.enabled || api.token == null) return;
     await runApi(() async {
-      final results = await Future.wait<dynamic>([
-        api.dashboard(),
-        api.profile(),
-        api.orderHistory(),
-      ]);
-      if (!mounted) return;
-      final orders = (results[2] as List).whereType<Map>();
-      final active = orders.where(
-        (order) => [
-          'accepted',
-          'at_pickup',
-          'picked_up',
-          'at_delivery',
-        ].contains(order['status']),
-      );
-      setState(() {
-        dashboardData = results[0] as Map<String, dynamic>?;
-        dashboardProfile = results[1] as Map<String, dynamic>?;
-        online = dashboardData?['online'] == true;
-        activeOrder = active.isEmpty
-            ? null
-            : Map<String, dynamic>.from(active.first);
-        dashboardData?['cancelled'] = orders
-            .where(
-              (order) =>
-                  ['failed', 'return_requested'].contains(order['status']),
-            )
-            .length;
-        api.currentOrderId = activeOrder?['id'] as String?;
-      });
-      await refreshOrder();
+      try {
+        final results = await Future.wait<dynamic>([
+          api.dashboard(),
+          api.profile(),
+          api.orderHistory(),
+        ]);
+        if (!mounted) return;
+        final orders = (results[2] as List).whereType<Map>();
+        final active = orders.where(
+          (order) => [
+            'accepted',
+            'at_pickup',
+            'picked_up',
+            'at_delivery',
+          ].contains(order['status']),
+        );
+        setState(() {
+          dashboardData = results[0] as Map<String, dynamic>?;
+          dashboardLoadFailed = false;
+          dashboardProfile = results[1] as Map<String, dynamic>?;
+          online = dashboardData?['online'] == true;
+          activeOrder = active.isEmpty
+              ? null
+              : Map<String, dynamic>.from(active.first);
+          dashboardData?['cancelled'] = orders
+              .where(
+                (order) =>
+                    ['failed', 'return_requested'].contains(order['status']),
+              )
+              .length;
+          api.currentOrderId = activeOrder?['id'] as String?;
+        });
+        await refreshOrder();
+      } catch (_) {
+        if (mounted) setState(() => dashboardLoadFailed = true);
+        rethrow;
+      }
     });
   }
 
@@ -404,9 +464,7 @@ class _ModuleScreenState extends State<ModuleScreen> {
     } catch (error) {
       if (!mounted) return;
       if (error is CaptainApiException) {
-        final route = error.statusCode == 401
-            ? '/error/session_expired'
-            : null;
+        final route = error.statusCode == 401 ? '/error/session_expired' : null;
         if (route != null) {
           final retry = await Navigator.of(context).pushNamed(route);
           if (retry == true && mounted) await runApi(action);
@@ -582,10 +640,8 @@ class _ModuleScreenState extends State<ModuleScreen> {
   }
 
   int get secondsRemaining {
-    final created = DateTime.tryParse('${availableOrder?['expiresAt'] ?? ''}');
-    if (created == null) return api.enabled ? 0 : 30;
-    final remaining = created.difference(DateTime.now()).inSeconds;
-    return remaining.clamp(0, 30);
+    if (!api.enabled && availableOrder?['expiresAt'] == null) return 30;
+    return offerSecondsRemaining(availableOrder?['expiresAt'], DateTime.now());
   }
 
   void _syncAlert() {}
@@ -594,6 +650,19 @@ class _ModuleScreenState extends State<ModuleScreen> {
   Widget build(BuildContext context) {
     if (widget.id == 'pickup_navigation' ||
         widget.id == 'delivery_navigation') {
+      if (api.enabled && !orderLoaded) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (api.enabled && activeOrder == null) {
+        return Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: refreshTask,
+              child: const Text('Delivery unavailable. Retry'),
+            ),
+          ),
+        );
+      }
       final pickup = widget.id == 'pickup_navigation';
       return PickupNavigationView(
         orderId: '${activeOrder?['id'] ?? ''}',
@@ -621,7 +690,7 @@ class _ModuleScreenState extends State<ModuleScreen> {
       final pickup = widget.id != 'delivery_verification';
       return DeliveryVerificationView(
         pickup: pickup,
-        photo: proofPhoto,
+        photo: currentProofPhoto,
         capturing: capturingPhoto,
         submitting: submittingProof,
         sealIntact: checked,
@@ -664,11 +733,32 @@ class _ModuleScreenState extends State<ModuleScreen> {
       );
     }
     if (widget.id == 'dashboard') {
+      if (dashboardLoadFailed && dashboardData == null) {
+        return Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Could not load Home.'),
+                TextButton(
+                  onPressed: () {
+                    setState(() => dashboardLoadFailed = false);
+                    refreshDashboard();
+                  },
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return HomeDashboardView(
         unreadNotifications: _unreadNotifications,
         bottomClearance: widget.bottomClearance,
         online: online,
         demo: !api.enabled,
+        loading:
+            api.enabled && (dashboardData == null || dashboardProfile == null),
         summary: dashboardData,
         profile: dashboardProfile,
         order: activeOrder,
@@ -1256,7 +1346,7 @@ class _ModuleScreenState extends State<ModuleScreen> {
               _badge('✚  New Order', green),
               const Spacer(),
               _badge(
-                '◷  00:${secondsRemaining.toString().padLeft(2, '0')}',
+                '◷  ${offerCountdown(secondsRemaining)}',
                 Colors.redAccent,
               ),
             ],
@@ -1459,7 +1549,8 @@ class _ModuleScreenState extends State<ModuleScreen> {
       if (error is CaptainApiException &&
           (error.statusCode == 404 ||
               (error.statusCode == 409 &&
-                  error.message.contains('no longer available'))) &&
+                  (error.message.contains('no longer available') ||
+                      error.message.contains('already accepted')))) &&
           !error.message.startsWith('Go online')) {
         _removeAcceptedOffer(orderId);
         message('This order is no longer available.');

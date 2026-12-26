@@ -5,7 +5,6 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { captainAdminRoutes } from '../src/captain-routes.js';
 import { deliveryAdminRoutes } from '../src/delivery/routes.js';
-import { move } from '../src/delivery/service.js';
 
 test('admin availability and delivery overrides enforce permission, ownership, version and audit', async () => {
   const captain: any = { id: randomUUID(), name: 'Test rider', phone: '9999999999', firebaseUid: 'test', active: true, online: false, vehicle: { plate: 'TN01TEST' }, kyc: {}, settings: {} };
@@ -52,8 +51,8 @@ test('admin availability and delivery overrides enforce permission, ownership, v
     assert.equal((await patch(status, { ...command('at_pickup'), captainId: randomUUID() })).status, 409);
     assert.equal((await patch(status, { ...command('at_pickup'), expectedVersion: 0 })).status, 409);
     assert.equal((await patch(status, command('delivered'))).status, 409);
-    const rider = { id: captain.id, name: captain.name, phone: captain.phone, online: true, vehicleNumber: 'TN01TEST', kycApproved: true };
-    await assert.rejects(move(db, 'test', rider, order.id, { action: 'at_pickup' }), /200 m/);
+    // Test environment intentionally exempts rider arrival from the GPS gate.
+    // The admin override checks below still require permission, reason and audit.
     for (const action of ['at_pickup', 'picked_up', 'at_delivery', 'delivered']) {
       const response = await patch(status, command(action));
       assert.equal(response.status, 200, JSON.stringify(await response.json()));

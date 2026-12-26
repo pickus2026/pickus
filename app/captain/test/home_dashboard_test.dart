@@ -6,16 +6,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('availability slider ignores repeated input while updating', (tester) async {
+  testWidgets('home waits for rider data and pauses search without GPS', (
+    tester,
+  ) async {
+    final api = CaptainApi.instance;
+    api.locationStatus.value = 'Orders paused: precise GPS is unavailable.';
+    addTearDown(() => api.locationStatus.value = null);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeDashboardView(
+          online: true,
+          demo: false,
+          loading: true,
+          onAvailability: (_) {},
+          navigate: (_) {},
+          refresh: () async {},
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('Loading home'), findsOneWidget);
+    expect(find.text('Rider'), findsNothing);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeDashboardView(
+          online: true,
+          demo: false,
+          summary: const {'earnings': 243.88},
+          profile: const {'name': 'Test Rider'},
+          onAvailability: (_) {},
+          navigate: (_) {},
+          refresh: () async {},
+        ),
+      ),
+    );
+    expect(find.text('Test Rider'), findsOneWidget);
+    expect(find.text('₹243.88'), findsOneWidget);
+    expect(find.text('Searching for orders…'), findsNothing);
+    expect(find.textContaining('Orders paused: precise GPS'), findsWidgets);
+  });
+  testWidgets('availability slider ignores repeated input while updating', (
+    tester,
+  ) async {
     var changes = 0;
-    await tester.pumpWidget(MaterialApp(home: HomeDashboardView(
-      online: false,
-      demo: true,
-      changingAvailability: true,
-      onAvailability: (_) => changes++,
-      navigate: (_) {},
-      refresh: () async {},
-    )));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeDashboardView(
+          online: false,
+          demo: true,
+          changingAvailability: true,
+          onAvailability: (_) => changes++,
+          navigate: (_) {},
+          refresh: () async {},
+        ),
+      ),
+    );
     final updating = find.text('Updating availability...');
     await tester.ensureVisible(updating);
     await tester.tap(updating);
@@ -25,14 +69,32 @@ void main() {
     expect(find.text('Offline'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
-  testWidgets('approval status explains pending and rejected registrations', (tester) async {
+  testWidgets('approval status explains pending and rejected registrations', (
+    tester,
+  ) async {
     for (final status in ['pending', 'rejected', 'approved']) {
-      await tester.pumpWidget(MaterialApp(home: HomeDashboardView(
-        online: false, demo: false, onAvailability: (_) {}, navigate: (_) {},
-        refresh: () async {}, profile: {'kyc': {'status': status, 'reason': 'Contact the reviewer'}},
-      )));
-      expect(find.textContaining('awaiting admin approval'), status == 'pending' ? findsOneWidget : findsNothing);
-      expect(find.textContaining('Registration rejected.'), status == 'rejected' ? findsOneWidget : findsNothing);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeDashboardView(
+            online: false,
+            demo: false,
+            onAvailability: (_) {},
+            navigate: (_) {},
+            refresh: () async {},
+            profile: {
+              'kyc': {'status': status, 'reason': 'Contact the reviewer'},
+            },
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('awaiting admin approval'),
+        status == 'pending' ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.textContaining('Registration rejected.'),
+        status == 'rejected' ? findsOneWidget : findsNothing,
+      );
     }
   });
   Finder tab(CaptainTab value) => find.byKey(ValueKey(value));
@@ -230,116 +292,120 @@ void main() {
   );
 
   for (final width in [320.0, 392.0]) {
-    testWidgets('home layout and actions work at width $width', (tester) async {
-      final bottomInset = width == 320 ? 48.0 : 24.0;
-      tester.view.physicalSize = Size(width, 770);
-      tester.view.devicePixelRatio = 1;
-      tester.view.viewPadding = FakeViewPadding(bottom: bottomInset);
-      tester.view.padding = FakeViewPadding(bottom: bottomInset);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetViewPadding);
-      addTearDown(tester.view.resetPadding);
-      addTearDown(tester.view.resetViewInsets);
-      await tester.pumpWidget(const CaptainApp(showSplash: false));
-      Navigator.of(
-        tester.element(find.byType(Scaffold).first),
-      ).pushNamed('/dashboard');
-      await tester.pumpAndSettle();
-      expect(
-        tester.getBottomLeft(tab(CaptainTab.home)).dy,
-        770 - bottomInset - 12,
-      );
-      expect(find.text('Active Order'), findsOneWidget);
-      expect(find.text('₹1,260'), findsOneWidget);
-      expect(find.text('Suryaprakash S.'), findsOneWidget);
-      expect(find.text('Completed'), findsOneWidget);
-      expect(find.text('Cancelled'), findsOneWidget);
-      final greetingAssets = <String, String>{
-        'Good Morning!': 'boy_morning.png',
-        'Good Afternoon!': 'boy_afternoon.png',
-        'Good Evening!': 'boy_evening.png',
-        'Good Night!': 'boy_night.png',
-      };
-      final greeting = greetingAssets.keys.singleWhere(
-        (label) => find.text(label).evaluate().isNotEmpty,
-      );
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Image &&
-              widget.image is AssetImage &&
-              (widget.image as AssetImage).assetName ==
-                  'assets/images/greetings/${greetingAssets[greeting]}',
-        ),
-        findsOneWidget,
-      );
-      final semantics = tester.ensureSemantics();
-      final slider = find.bySemanticsLabel('Go Offline');
-      final start = tester.getTopLeft(slider) + const Offset(25, 24);
-      Color? sliderColor(Finder slider) => tester
-          .widget<Material>(
-            find.descendant(of: slider, matching: find.byType(Material)),
-          )
-          .color;
-      expect(sliderColor(slider), const Color(0xFFB42336));
-      await tester.dragFrom(start, const Offset(45, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('Swipe to Go Offline'), findsOneWidget);
-      await tester.dragFrom(start, const Offset(255, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('Swipe to Go Online'), findsOneWidget);
-      expect(
-        sliderColor(find.bySemanticsLabel('Go Online')),
-        const Color(0xFF05A5C9),
-      );
-      semantics.dispose();
-      expect(find.text('Pickup'), findsOneWidget);
-      expect(find.text('Drop-off'), findsOneWidget);
-      if (width == 320) {
-        final report = find.text('Report an issue');
-        await tester.ensureVisible(report);
-        await tester.tap(report);
-        await tester.pumpAndSettle();
-        expect(find.text('Order ORD-98214'), findsOneWidget);
-        await tester.tap(find.text('Submit Ticket'));
-        await tester.pumpAndSettle();
-        expect(find.text('This field is required'), findsOneWidget);
-        await tester.tap(find.text('Issue'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Pickup location closed').last);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Submit Ticket'));
+    testWidgets(
+      'home layout and actions work at width $width',
+      (tester) async {
+        final bottomInset = width == 320 ? 48.0 : 24.0;
+        tester.view.physicalSize = Size(width, 770);
+        tester.view.devicePixelRatio = 1;
+        tester.view.viewPadding = FakeViewPadding(bottom: bottomInset);
+        tester.view.padding = FakeViewPadding(bottom: bottomInset);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetViewPadding);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpWidget(const CaptainApp(showSplash: false));
+        Navigator.of(
+          tester.element(find.byType(Scaffold).first),
+        ).pushNamed('/dashboard');
         await tester.pumpAndSettle();
         expect(
-          find.text('Sign in to create a support ticket.'),
+          tester.getBottomLeft(tab(CaptainTab.home)).dy,
+          770 - bottomInset - 12,
+        );
+        expect(find.text('Active Order'), findsOneWidget);
+        expect(find.text('₹1,260'), findsOneWidget);
+        expect(find.text('Suryaprakash S.'), findsOneWidget);
+        expect(find.text('Completed'), findsOneWidget);
+        expect(find.text('Cancelled'), findsOneWidget);
+        final greetingAssets = <String, String>{
+          'Good Morning!': 'boy_morning.png',
+          'Good Afternoon!': 'boy_afternoon.png',
+          'Good Evening!': 'boy_evening.png',
+          'Good Night!': 'boy_night.png',
+        };
+        final greeting = greetingAssets.keys.singleWhere(
+          (label) => find.text(label).evaluate().isNotEmpty,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Image &&
+                widget.image is AssetImage &&
+                (widget.image as AssetImage).assetName ==
+                    'assets/images/greetings/${greetingAssets[greeting]}',
+          ),
           findsOneWidget,
         );
-        await tester.tap(find.text('Cancel'));
+        final semantics = tester.ensureSemantics();
+        final slider = find.bySemanticsLabel('Go Offline');
+        final start = tester.getTopLeft(slider) + const Offset(25, 24);
+        Color? sliderColor(Finder slider) => tester
+            .widget<Material>(
+              find.descendant(of: slider, matching: find.byType(Material)),
+            )
+            .color;
+        expect(sliderColor(slider), const Color(0xFFB42336));
+        await tester.dragFrom(start, const Offset(45, 0));
         await tester.pumpAndSettle();
-      }
-      expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.text('View Map'));
-      await tester.tap(find.text('View Map'));
-      await tester.pumpAndSettle();
-      expect(find.text('Delivery Task'), findsWidgets);
-      Navigator.of(tester.element(find.byType(Scaffold).first)).pop();
-      await tester.pumpAndSettle();
-      await tester.tap(tab(CaptainTab.profile));
-      await tester.pumpAndSettle();
-      expect(find.text('My Profile'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+        expect(find.text('Swipe to Go Offline'), findsOneWidget);
+        await tester.dragFrom(start, const Offset(255, 0));
+        await tester.pumpAndSettle();
+        expect(find.text('Swipe to Go Online'), findsOneWidget);
+        expect(
+          sliderColor(find.bySemanticsLabel('Go Online')),
+          const Color(0xFF05A5C9),
+        );
+        semantics.dispose();
+        expect(find.text('Pickup'), findsOneWidget);
+        expect(find.text('Drop-off'), findsOneWidget);
+        if (width == 320) {
+          final report = find.text('Report an issue');
+          await tester.ensureVisible(report);
+          await tester.tap(report);
+          await tester.pumpAndSettle();
+          expect(find.text('Order ORD-98214'), findsOneWidget);
+          await tester.tap(find.text('Submit Ticket'));
+          await tester.pumpAndSettle();
+          expect(find.text('This field is required'), findsOneWidget);
+          await tester.tap(find.text('Issue'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Pickup location closed').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Submit Ticket'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Sign in to create a support ticket.'),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.takeException(), isNull);
+        await tester.ensureVisible(find.text('View Map'));
+        await tester.tap(find.text('View Map'));
+        await tester.pumpAndSettle();
+        expect(find.text('Delivery Task'), findsWidgets);
+        Navigator.of(tester.element(find.byType(Scaffold).first)).pop();
+        await tester.pumpAndSettle();
+        await tester.tap(tab(CaptainTab.profile));
+        await tester.pumpAndSettle();
+        expect(find.text('My Profile'), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
-      tester.view.padding = const FakeViewPadding();
-      await tester.pumpAndSettle();
-      expect(tab(CaptainTab.profile), findsNothing);
-      expect(find.text('My Profile'), findsOneWidget);
-      tester.view.resetViewInsets();
-      tester.view.padding = FakeViewPadding(bottom: bottomInset);
-      await tester.pumpAndSettle();
-      expect(tab(CaptainTab.profile), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    }, skip: CaptainApi.instance.enabled);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        tester.view.padding = const FakeViewPadding();
+        await tester.pumpAndSettle();
+        expect(tab(CaptainTab.profile), findsNothing);
+        expect(find.text('My Profile'), findsOneWidget);
+        tester.view.resetViewInsets();
+        tester.view.padding = FakeViewPadding(bottom: bottomInset);
+        await tester.pumpAndSettle();
+        expect(tab(CaptainTab.profile), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+      skip: CaptainApi.instance.enabled,
+    );
   }
 }

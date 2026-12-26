@@ -31,14 +31,14 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     final button = tester.widget<FilledButton>(
       find.byWidgetPredicate((widget) => widget is FilledButton),
     );
     expect(button.onPressed, isNotNull);
     await tester.ensureVisible(find.text('Reached shop'));
     await tester.tap(find.text('Reached shop'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(continued, isTrue);
   });
 
@@ -98,10 +98,10 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Navigate in Google Maps'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(
       Uri.parse(navigationUrl!).queryParameters['destination'],
       '11.341,77.7172',
@@ -115,16 +115,16 @@ void main() {
     latitude = 11.341;
     accuracy = 500;
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(button().onPressed, isNull);
     accuracy = 20;
     age = const Duration(minutes: 3);
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(button().onPressed, isNull);
     age = Duration.zero;
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(button().onPressed, isNotNull);
     expect(
       button().style!.backgroundColor!.resolve({}),
@@ -132,12 +132,13 @@ void main() {
     );
     await tester.ensureVisible(find.text('Reached shop'));
     await tester.tap(find.text('Reached shop'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(arrived, isTrue);
     latitude = 11.351;
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    expect(button().onPressed, isNull);
+    await tester.pump(const Duration(milliseconds: 100));
+    // A confirmed arrival stays complete even if the rider subsequently moves.
+    expect(button().onPressed, isNotNull);
     expect(tester.takeException(), isNull);
   });
 }

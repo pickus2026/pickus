@@ -14,7 +14,6 @@ const _muted = Color(0xFF667085);
 const _light = Color(0xFFE5F6FA);
 const _credit = Color(0xFF16A34A);
 const _debit = Color(0xFFDC2626);
-const _illustration = 'assets/images/captain_earnings.png';
 
 class WalletView extends StatefulWidget {
   const WalletView({super.key, required this.bottomClearance});
@@ -326,10 +325,10 @@ class _WalletViewState extends State<WalletView> {
                   alignment: Alignment.bottomRight,
                   heightFactor: 1,
                   child: ExcludeSemantics(
-                    child: Image.asset(
-                      _illustration,
-                      height: 174,
-                      fit: BoxFit.contain,
+                    child: const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 110,
+                      color: Colors.white,
                     ),
                   ),
                 ),
@@ -862,7 +861,13 @@ class _WalletViewState extends State<WalletView> {
       padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          ExcludeSemantics(child: Image.asset(_illustration, height: 100)),
+          const ExcludeSemantics(
+            child: Icon(
+              Icons.account_balance_wallet_outlined,
+              size: 100,
+              color: _teal,
+            ),
+          ),
           const CaptainText(
             'No Transactions Yet',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
