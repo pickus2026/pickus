@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'offer_time.dart';
 
@@ -23,7 +24,9 @@ class DeliveryOfferCard extends StatefulWidget {
 
 class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
   Timer? _ticker;
-  double _slide = 0, _minimizeDrag = 0;
+  double _minimizeDrag = 0;
+  bool _submitted = false;
+  bool get _busy => widget.accepting || _submitted;
   static const ink = Color(0xFF080E29);
   @override
   void initState() {
@@ -43,15 +46,19 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
   void didUpdateWidget(covariant DeliveryOfferCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.order['id'] != widget.order['id'] ||
-        (oldWidget.accepting && !widget.accepting)) {
-      _slide = 0;
+        (oldWidget.accepting && !widget.accepting) ||
+        (widget.error != null && oldWidget.error != widget.error)) {
+      _submitted = false;
     }
   }
 
   int get _seconds =>
       offerSecondsRemaining(widget.order['expiresAt'], DateTime.now());
   void _accept() {
-    if (!widget.accepting && _seconds > 0) widget.onAccept();
+    if (_busy || _seconds <= 0) return;
+    // Block repeated taps immediately, before the parent can rebuild.
+    setState(() => _submitted = true);
+    widget.onAccept();
   }
 
   Widget _stop(String title, String detail, Color color) => Expanded(
@@ -90,6 +97,41 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
       ],
     ),
   );
+  Widget _metric(
+    IconData icon,
+    Color color,
+    String label,
+    String value, {
+    bool timer = false,
+  }) => Row(
+    children: [
+      Icon(icon, color: color, size: 27),
+      const SizedBox(width: 7),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11,
+                color: Color(0xFF59617A),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: timer ? 19 : 12,
+                color: timer ? const Color(0xFFD70022) : ink,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
   @override
   Widget build(BuildContext context) {
     final pickup = widget.order['store'] as Map? ?? {};
@@ -99,6 +141,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
       return parsed != null && parsed.isFinite && parsed >= 0 ? parsed : null;
     }
 
+    final fee = distance(widget.order['fee']);
     final roadKm = distance(widget.order['deliveryRouteKm']);
     final km = roadKm ?? distance(widget.order['deliveryKm']);
     final estimated =
@@ -111,6 +154,7 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
       child: DefaultTextStyle(
         style: const TextStyle(fontFamily: 'Roboto', color: ink),
         child: Container(
+          width: double.infinity,
           constraints: const BoxConstraints(maxWidth: 480),
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 15),
           decoration: BoxDecoration(
@@ -140,19 +184,46 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              const SizedBox(height: 4),
-              const SizedBox(
-                height: 68,
-                width: 240,
-                child: CustomPaint(painter: _ParcelPainter()),
-              ),
-              const Text(
-                'New Delivery Request',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -.6,
-                ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00A5C0),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white, width: 3),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x330B7795), blurRadius: 6),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.delivery_dining,
+                      color: Colors.white,
+                      size: 29,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    flex: 3,
+                    child: Text(
+                      'New Delivery\nRequest',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -.6,
+                      ),
+                    ),
+                  ),
+                  const Expanded(
+                    flex: 2,
+                    child: SizedBox(
+                      height: 80,
+                      child: CustomPaint(painter: _ParcelPainter()),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               Container(
@@ -195,273 +266,164 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                   ],
                 ),
               ),
-              const SizedBox(height: 9),
-              Container(
-                height: 51,
-                padding: const EdgeInsets.symmetric(horizontal: 19),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFFFE878),
-                      Color(0xFFFFC500),
-                      Color(0xFFFFB600),
-                    ],
-                  ),
-                  border: Border.all(
-                    color: const Color(0xFFFFE998),
-                    width: 1.5,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x55FFA900),
-                      blurRadius: 7,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.account_balance_wallet_outlined,
-                      color: Color(0xFF673700),
-                      size: 26,
-                    ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'Earnings',
-                      style: TextStyle(
-                        color: Color(0xFF482400),
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 14,
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Container(
-                      width: 1,
-                      height: 28,
-                      color: const Color(0xFFFFF1AA),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          '₹${(widget.order['fee'] as num? ?? 0).toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            color: Color(0xFF432000),
-                            fontSize: 35,
-                            fontWeight: FontWeight.w900,
-                          ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0xFFFFECA1), Color(0xFFFFC900)],
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 9),
-              Container(
-                height: 45,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: const Color(0xFFE4E9FE)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    const Icon(
-                      Icons.route_rounded,
-                      color: Color(0xFF119EFF),
-                      size: 26,
-                    ),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: Row(
                         children: [
-                          const Text(
-                            'Delivery distance',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: Color(0xFF59617A),
-                            ),
+                          const Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 29,
+                            color: Color(0xFF242000),
                           ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              km == null
-                                  ? 'Distance unavailable'
-                                  : '${estimated ? 'Approx. ' : ''}${km.toStringAsFixed(km < 1 ? 3 : 1)} km',
-                              style: TextStyle(
-                                fontSize: km == null || estimated ? 12 : 18,
-                                fontWeight: FontWeight.w800,
-                              ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Earnings',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    fee == null
+                                        ? '₹—'
+                                        : '₹${fee.toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFF171700),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
-                    Container(
-                      width: 1,
-                      height: 24,
-                      color: const Color(0xFFB4BDD0),
-                    ),
-                    const Icon(
-                      Icons.access_time_rounded,
-                      color: Color(0xFF59617A),
-                      size: 27,
-                    ),
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 5,
+                    child: Column(
                       children: [
-                        const Text(
-                          'Respond in',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        _metric(
+                          Icons.route_rounded,
+                          const Color(0xFF009FFF),
+                          'Delivery distance',
+                          km == null
+                              ? 'Distance unavailable'
+                              : '${estimated ? 'Approx. ' : ''}${km.toStringAsFixed(km < 1 ? 3 : 1)} km',
                         ),
-                        Text(
+                        const Divider(height: 15, color: Color(0xFFDDE5F2)),
+                        _metric(
+                          Icons.access_time_rounded,
+                          const Color(0xFF59617A),
+                          'Respond in',
                           countdown,
-                          style: const TextStyle(
-                            color: Color(0xFFFF1717),
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                          ),
+                          timer: true,
                         ),
                       ],
                     ),
-                    const SizedBox(width: 4),
-                  ],
-                ),
+                  ),
+                ],
               ),
               const SizedBox(height: 17),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 0),
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final travel = (box.maxWidth - 64).clamp(
-                      1.0,
-                      double.infinity,
-                    );
-                    return Semantics(
-                      label: 'Swipe right to accept order',
-                      button: true,
-                      onTap: widget.accepting || seconds == 0 ? null : _accept,
-                      child: GestureDetector(
-                        onTap: widget.accepting || seconds == 0
-                            ? null
-                            : _accept,
-                        onHorizontalDragUpdate: widget.accepting || seconds == 0
-                            ? null
-                            : (details) => setState(
-                                () => _slide =
-                                    (_slide + details.delta.dx / travel).clamp(
-                                      0.0,
-                                      1.0,
-                                    ),
-                              ),
-                        onHorizontalDragEnd: widget.accepting || seconds == 0
-                            ? null
-                            : (_) {
-                                if (_slide >= .8) {
-                                  _accept();
-                                } else {
-                                  setState(() => _slide = 0);
-                                }
-                              },
-                        child: Container(
-                          height: 60,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(32),
-                            gradient: const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0xFF24C32E), Color(0xFF008520)],
-                            ),
-                            border: Border.all(
-                              color: const Color(0xFFB5F5B0),
-                              width: 3,
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x5535DF81),
-                                blurRadius: 15,
-                                offset: Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  left: 64,
-                                  right: 64,
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(32),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: _busy || seconds == 0
+                        ? [const Color(0xFF599B65), const Color(0xFF487B51)]
+                        : [const Color(0xFF14BE2B), const Color(0xFF008C09)],
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x4035BF58),
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: TextButton(
+                  key: const ValueKey('accept-order'),
+                  onPressed: _busy || seconds == 0 ? null : _accept,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 60),
+                    foregroundColor: Colors.white,
+                    disabledForegroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: _busy
+                            ? const Padding(
+                                padding: EdgeInsets.all(7),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Color(0xFF008C09),
                                 ),
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    widget.accepting
-                                        ? 'Accepting…'
-                                        : seconds == 0
-                                        ? 'Offer expired'
-                                        : 'Accept Order',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
+                              )
+                            : const Icon(
+                                Icons.check_rounded,
+                                color: Color(0xFF009B15),
+                                size: 29,
                               ),
-                              const Positioned(
-                                right: 17,
-                                child: Icon(
-                                  Icons.keyboard_double_arrow_right,
-                                  color: Colors.white,
-                                  size: 28,
-                                ),
-                              ),
-                              Positioned(
-                                left: widget.accepting
-                                    ? 2
-                                    : 2 + _slide * travel,
-                                child: Container(
-                                  width: 58,
-                                  height: 46,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(28),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0x22005016),
-                                        blurRadius: 4,
-                                      ),
-                                    ],
-                                  ),
-                                  child: widget.accepting
-                                      ? const Padding(
-                                          padding: EdgeInsets.all(13),
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 3,
-                                            color: Color(0xFF008520),
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.keyboard_double_arrow_right,
-                                          color: Color(0xFF00A32E),
-                                          size: 30,
-                                        ),
-                                ),
-                              ),
-                            ],
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _busy
+                              ? 'Accepting…'
+                              : seconds == 0
+                              ? 'Offer expired'
+                              : 'Accept Order',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
-                    );
-                  },
+                      const SizedBox(width: 8),
+                      const Icon(Icons.keyboard_double_arrow_right, size: 30),
+                    ],
+                  ),
                 ),
               ),
               if (widget.error != null)
@@ -473,64 +435,62 @@ class _DeliveryOfferCardState extends State<DeliveryOfferCard> {
                     style: const TextStyle(color: Colors.red, fontSize: 13),
                   ),
                 ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  TextButton(
-                    onPressed: widget.accepting ? null : widget.onReject,
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(
-                        color: Colors.red,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      onHorizontalDragStart: (_) => _minimizeDrag = 0,
-                      onHorizontalDragUpdate: (d) =>
-                          _minimizeDrag += d.delta.dx,
-                      onHorizontalDragEnd: (_) {
-                        if (_minimizeDrag < -45 && !widget.accepting) {
-                          widget.onMinimize();
-                        }
-                      },
-                      child: TextButton(
-                        onPressed: widget.accepting ? null : widget.onMinimize,
-                        child: const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.keyboard_double_arrow_left,
-                                size: 21,
-                                color: Color(0xFF525D76),
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                'Swipe Left to ',
-                                style: TextStyle(
-                                  color: Color(0xFF525D76),
-                                  fontSize: 12,
-                                ),
-                              ),
-                              Text(
-                                'Minimize',
-                                style: TextStyle(
-                                  color: Colors.red,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('decline-order'),
+                onPressed: _busy || seconds == 0 ? null : widget.onReject,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                  foregroundColor: const Color(0xFFD40016),
+                  side: const BorderSide(color: Color(0xFFFF1645), width: 1.5),
+                  shape: const StadiumBorder(),
+                ),
+                icon: const Icon(Icons.close_rounded, size: 26),
+                label: const Text(
+                  'Decline Order',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+              GestureDetector(
+                onHorizontalDragStart: (_) => _minimizeDrag = 0,
+                onHorizontalDragUpdate: (d) => _minimizeDrag += d.delta.dx,
+                onHorizontalDragEnd: (_) {
+                  if (_minimizeDrag < -45 && !_busy) widget.onMinimize();
+                },
+                child: TextButton(
+                  onPressed: _busy ? null : widget.onMinimize,
+                  child: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.keyboard_double_arrow_left,
+                          color: Color(0xFF63718E),
+                          size: 24,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Swipe Left to ',
+                          style: TextStyle(
+                            color: Color(0xFF63718E),
+                            fontSize: 13,
+                            fontStyle: FontStyle.italic,
                           ),
                         ),
-                      ),
+                        Text(
+                          'Minimize',
+                          style: TextStyle(
+                            color: Color(0xFFF51B43),
+                            fontSize: 13,
+                            fontStyle: FontStyle.italic,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ],
           ),
@@ -545,7 +505,11 @@ class _ParcelPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.scale(size.width / 240, size.height / 68);
+    canvas.clipRect(Offset.zero & size);
+    final scale = math.min(size.width / 160, size.height / 68);
+    canvas.translate((size.width - 160 * scale) / 2 - 40 * scale,
+        (size.height - 68 * scale) / 2);
+    canvas.scale(scale);
     final paint = Paint();
     canvas.drawOval(
       const Rect.fromLTWH(13, 42, 214, 16),

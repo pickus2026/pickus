@@ -139,13 +139,22 @@ class RiderOnlineService : Service(), LocationListener {
 
     override fun onLocationChanged(location: Location) {
         val prior = latestLocation
-        if (prior == null || location.time > prior.time ||
-            (location.time == prior.time && location.accuracy < prior.accuracy)) {
+        val now = System.currentTimeMillis()
+        if (location.accuracy > 200 || location.time > now + 10000 || now - location.time > 120000) return
+        if (prior == null || now - prior.time > 120000 || location.accuracy < prior.accuracy ||
+            (location.accuracy == prior.accuracy && location.time > prior.time)) {
             latestLocation = location
         }
     }
     override fun onProviderEnabled(provider: String) { startLocation() }
-    override fun onProviderDisabled(provider: String) { latestLocation = null; clearOffer() }
+    override fun onProviderDisabled(provider: String) {
+        if (!locations.isProviderEnabled(LocationManager.GPS_PROVIDER) &&
+            !locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            latestLocation = null
+            clearOffer()
+            overlay.setPaused(true)
+        }
+    }
     @Deprecated("Deprecated by Android")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
 
@@ -253,7 +262,8 @@ class RiderOnlineService : Service(), LocationListener {
 
     private fun expiry(value: String): Long {
         return try {
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+            if (Build.VERSION.SDK_INT >= 26) java.time.Instant.parse(value).toEpochMilli()
+            else SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
                 .apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(value)?.time ?: 0L
         } catch (_: Exception) { 0L }
     }
@@ -295,6 +305,7 @@ class RiderOnlineService : Service(), LocationListener {
             if (point == null || System.currentTimeMillis() - point.time > 120000 || point.accuracy > 200) {
                 main.post { if (generation == expectedGeneration) {
                     clearOffer()
+                    overlay.setPaused(true)
                     updateNotice("Waiting for precise GPS to find nearby orders.")
                 } }
                 return
@@ -324,6 +335,7 @@ class RiderOnlineService : Service(), LocationListener {
             }
             main.post {
                 if (generation == expectedGeneration && !appVisible && session == token) {
+                    overlay.setPaused(false)
                     offer(id, remaining, distanceKm, earnings)
                     updateNotice(if (id == null) "You're online. Listening for nearby orders." else "New order available. Tap to open Rider.")
                 }
@@ -331,6 +343,7 @@ class RiderOnlineService : Service(), LocationListener {
         } catch (error: Exception) {
             main.post { if (generation == expectedGeneration) {
                 clearOffer()
+                overlay.setPaused(true)
                 if (error is ApiFailure && error.code == 401) expireSession()
                 else if (error is ApiFailure && error.code == 403) stopSelf()
                 else updateNotice("Connection interrupted. Retrying nearby orders…")

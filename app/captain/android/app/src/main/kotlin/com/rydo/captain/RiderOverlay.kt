@@ -35,6 +35,8 @@ class RiderOverlay(private val context: Context) {
     private var distanceText: TextView? = null
     private var earningsText: TextView? = null
     private var acceptButton: Button? = null
+    private var statusDot: View? = null
+    private var paused = false
     private var params: WindowManager.LayoutParams? = null
     private var expansion: ValueAnimator? = null
     private var acceptAction: ((String) -> Unit)? = null
@@ -89,6 +91,17 @@ class RiderOverlay(private val context: Context) {
     }
 
     fun silence() { tone.stop() }
+
+    fun setPaused(value: Boolean) {
+        paused = value
+        statusDot?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (value) Color.rgb(245, 158, 11) else Color.rgb(34, 197, 94))
+            setStroke((2 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.WHITE)
+        }
+        logo?.contentDescription = if (value) "Orders paused. Open Pickus Rider to check GPS."
+            else "Pickus Rider online. Tap to open, or tap close to hide floating orders."
+    }
 
     fun accepting() { tone.stop(); blinking?.cancel(); acceptButton?.isEnabled = false; acceptButton?.text = "…" }
     fun accepted() {
@@ -160,7 +173,8 @@ class RiderOverlay(private val context: Context) {
             setStroke((3 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.rgb(220, 38, 38))
         } else null
         logo?.contentDescription = if (sessionExpired) "Session expired. Open Pickus Rider to sign in."
-            else "Open Pickus Rider. Long press to hide floating logo."
+            else if (paused) "Orders paused. Open Pickus Rider to check GPS."
+            else "Pickus Rider online. Tap to open, or tap close to hide floating orders."
     }
 
     fun enabled() = preferences.getBoolean("enabled", true)
@@ -186,11 +200,10 @@ class RiderOverlay(private val context: Context) {
         val view = FrameLayout(context)
         val image = ImageView(context).apply {
             setImageResource(R.mipmap.ic_launcher)
-            val inset = (4 * context.resources.displayMetrics.density).toInt()
+            val inset = (8 * context.resources.displayMetrics.density).toInt()
             setPadding(inset, inset, inset, inset)
             contentDescription = "Open Pickus Rider. Long press to hide floating logo."
             setOnClickListener { tone.stop(); openApp() }
-            setOnLongClickListener { setEnabled(false); true }
         }
         view.addView(image, FrameLayout.LayoutParams(size, size, Gravity.LEFT or Gravity.CENTER_VERTICAL))
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
@@ -211,14 +224,21 @@ class RiderOverlay(private val context: Context) {
         view.elevation = 8 * density
         val close = TextView(context).apply {
             text = "×"
-            textSize = 22f
+            textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            contentDescription = "Hide floating rider logo"
+            contentDescription = "Close floating orders"
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(31, 41, 55)) }
             setOnClickListener { setEnabled(false) }
         }
-        // Long press on the logo disables floating orders in settings.
+        view.addView(close, FrameLayout.LayoutParams((22 * density).toInt(), (22 * density).toInt(), Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = (34 * density).toInt()
+        })
+        val dot = View(context)
+        view.addView(dot, FrameLayout.LayoutParams((12 * density).toInt(), (12 * density).toInt(), Gravity.BOTTOM or Gravity.LEFT).apply {
+            leftMargin = (4 * density).toInt()
+            bottomMargin = (3 * density).toInt()
+        })
         var downX = 0f
         var downY = 0f
         var startX = 0
@@ -230,7 +250,7 @@ class RiderOverlay(private val context: Context) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX; downY = event.rawY
                     startX = params.x; startY = params.y; dragged = false
-                    false
+                    true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) dragged = true
@@ -247,14 +267,15 @@ class RiderOverlay(private val context: Context) {
                         params.x = if (params.x + params.width / 2 < context.resources.displayMetrics.widthPixels / 2) 0 else context.resources.displayMetrics.widthPixels - params.width
                         preferences.edit().putInt("x", params.x).putInt("y", params.y).apply()
                         try { windows.updateViewLayout(view, params) } catch (_: RuntimeException) { }
-                    }
-                    dragged
+                    } else image.performClick()
+                    true
                 }
-                else -> false
+                else -> true
             }
         }
-        try { windows.addView(view, params); bubble = view; logo = image; this.params = params; details = row; distanceText = distance; earningsText = earnings; acceptButton = accept } catch (_: RuntimeException) { bubble = null; logo = null }
+        try { windows.addView(view, params); bubble = view; logo = image; this.params = params; details = row; distanceText = distance; earningsText = earnings; acceptButton = accept; statusDot = dot } catch (_: RuntimeException) { bubble = null; logo = null }
         applyIdleBorder()
+        setPaused(paused)
     }
 
     fun hide() {
@@ -264,6 +285,7 @@ class RiderOverlay(private val context: Context) {
         logo = null
         params = null
         details = null
+        statusDot = null
         expansion?.cancel()
         try { windows.removeView(view) } catch (_: RuntimeException) { }
     }

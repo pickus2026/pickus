@@ -33,8 +33,13 @@ class _OrderOfferHostState extends State<OrderOfferHost>
   static const _overlay = MethodChannel('com.rydo.captain/overlay');
   void _syncPresence() {
     if (!foreground && api.availabilityChanges.value == true) return;
-    unawaited(RiderPresence.update(online: api.availabilityChanges.value == true,
-        session: api.token, apiUrl: CaptainApi.baseUrl));
+    unawaited(
+      RiderPresence.update(
+        online: api.availabilityChanges.value == true,
+        session: api.token,
+        apiUrl: CaptainApi.baseUrl,
+      ),
+    );
   }
 
   Future<void> _openNativeAcceptedOrder() async {
@@ -42,11 +47,17 @@ class _OrderOfferHostState extends State<OrderOfferHost>
       final id = await _overlay.invokeMethod<String>('takeAcceptedOrder');
       if (id == null || !mounted || api.token == null) return;
       final order = await api.request('GET', '/orders/$id');
-      if (!mounted || order is! Map || order['captainId'] == null ||
-          !['accepted', 'at_pickup', 'at_delivery'].contains(order['status'])) return;
+      if (!mounted ||
+          order is! Map ||
+          order['captainId'] == null ||
+          !['accepted', 'at_pickup', 'at_delivery'].contains(order['status'])) {
+        return;
+      }
       api.currentOrderId = id;
       widget.navigatorKey.currentState?.pushNamed('/order_details');
-    } catch (_) { /* The regular order refresh remains available. */ }
+    } catch (_) {
+      /* The regular order refresh remains available. */
+    }
   }
 
   Future<void> _notifyOverlay(Map<String, dynamic>? next) async {
@@ -57,7 +68,10 @@ class _OrderOfferHostState extends State<OrderOfferHost>
         'id': id,
         'duration': expiry == null
             ? 0
-            : expiry.difference(DateTime.now()).inMilliseconds.clamp(0, 1800000),
+            : expiry
+                  .difference(DateTime.now())
+                  .inMilliseconds
+                  .clamp(0, 1800000),
       });
     } catch (_) {}
   }
@@ -162,6 +176,12 @@ class _OrderOfferHostState extends State<OrderOfferHost>
 
   Future<void> accept() async {
     if (offer == null || accepting) return;
+    if (DateTime.tryParse('${offer!['expiresAt']}')?.isAfter(DateTime.now()) !=
+        true) {
+      silence();
+      setState(() => offer = null);
+      return;
+    }
     final id = offer!['id'] as String;
     silence();
     setState(() {
@@ -177,7 +197,8 @@ class _OrderOfferHostState extends State<OrderOfferHost>
       if (!mounted) return;
       setState(() {
         if (e is CaptainApiException &&
-            (e.statusCode == 401 || e.statusCode == 404 ||
+            (e.statusCode == 401 ||
+                e.statusCode == 404 ||
                 (e.statusCode == 409 &&
                     e.message.contains('no longer available')))) {
           offer = null;
